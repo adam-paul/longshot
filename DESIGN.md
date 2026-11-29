@@ -126,6 +126,12 @@ So a mission name appears once, as the filter, and an asteroid's own mission sta
 - The legend is a key of three lines: the total; **Diameter**: Measured, Estimated from brightness, No brightness (not drawn); **Mission viability**: Viable, Estimated, Not viable.
 - A viable asteroid is **filled** in the chart, with the same filled rock beside Viable. Fill means viable and nothing else; the heavier line is gone.
 
+**Decided on 2026-11-28: the readout's index** (Linear CAP-32).
+
+> the last thing on the Field page is the named asteroid sidebar. This feels static and unimportant. One way we could dramatically improve it -- have it filter alongside the chart itself, and then also list the non-named asteroids underneath in their own section.
+
+- The readout's home is the index: every asteroid the chart shows, Named asteroids then Asteroid designation, by Δv, following every filter and the chart's zoom, linked to the chart both ways. A virtual list, so the page draws only the rows on screen. Close returns to where it was scrolled. On a phone it scrolls in its own box.
+
 ## 5. Copy
 
 > I don't want extraneous text, or excessive subtitles the way Claude sites are wont to include. Just clear detail and info where it's relevant and valuable.

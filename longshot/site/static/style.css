@@ -1,6 +1,6 @@
 /* longshot: one stylesheet for every page. Hand-written; no build step. The rules are docs/design.md.
-   Two text inks: white for content (names, values, headings, links), grey for apparatus (labels, units, axis
-   titles, captions, notes). Five type roles: title, heading, body, label, small. One weight, no hue.
+   Two text inks: white, the default, for content (section and property names, values, headings, links); grey for
+   what qualifies it (units, state words, details, sources) and for apparatus (control labels, table headers, axes). Five type roles: title, heading, body, label, small. One weight, no hue.
    Mark brightness: full, measured; half, estimated. The glow means measured and nothing else. */
 
 /* B612 has no parentheses here: its own are square, so the fallback font draws them (U+0028, U+0029 left out). */
@@ -229,7 +229,35 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .pager output { font: var(--t-label); color: var(--ink-2); margin-right: auto; }
 
 /* the readout: named asteroids at home, an asteroid's summary once one is chosen */
-.readout { grid-area: read; border-left: 1px solid var(--edge); padding: var(--s2) var(--s5) var(--s5); overflow: auto; min-height: 0; }
+.readout { grid-area: read; border-left: 1px solid var(--edge); padding: var(--s2) var(--s5) var(--s5); overflow: auto; min-height: 0; display: flex; flex-direction: column; }
+.readout > * { flex: none; }
+/* the index (CAP-32): every asteroid the chart shows, by Δv, in a list that scrolls inside the readout. A virtual list:
+   app.js draws only the rows on screen, each exactly 30 px (ROW), so .ispace takes the whole list's height */
+.readout > .overview { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ilist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--s2); }
+.ispace { position: relative; }
+.iwin, .ikeep { position: absolute; top: 0; left: 0; right: 0; }   /* .ikeep: the focused row, drawn where it is when scrolled out of .iwin */
+.isec, .ir { height: 30px; box-sizing: border-box; }
+/* A section's heading, in the grey of a column header: its name and count, then the column's unit. The pinned one
+   (.ihead) sits at the top of the scroll box and names the section scrolled into; the next section's heading scrolls
+   up to meet it. */
+.isec { display: flex; align-items: flex-end; padding: 0 var(--s3) 5px 0; font: var(--t-label); color: var(--ink-2); border-bottom: 1px solid var(--edge); }
+.isec, .isec-h { justify-content: space-between; }
+.isec-h { display: flex; flex: 1; }
+.isec .n { color: inherit; }
+.ihead { position: sticky; top: 0; z-index: 1; background: var(--ground); }
+.ir { border-bottom: 1px solid var(--grid); }
+.igap { height: 15px; }                                             /* a section's end: half a row before the next heading (app.js SHAVE) */
+.ir:has(+ .igap) { border-bottom-color: transparent; }               /* and no rule under its last row */
+.ir a { display: flex; justify-content: space-between; align-items: center; height: 100%; padding-right: var(--s3); font: var(--t-label); text-decoration: none; }   /* clear of the scrollbar */
+.ir .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--edge); }
+.ir .num { font-variant-numeric: tabular-nums; }
+.ir.hot, .ir:hover { background: var(--grid); }                     /* the rock under the pointer, or the row */
+.ir.hot .nm, .ir:hover .nm { text-decoration-color: var(--ink); }
+.ir a:focus-visible { outline-offset: -2px; }                       /* inside the row: the list clips its sides */
+.ir.sel { border-left: 2px solid var(--ink); }                       /* the selected row, as the table marks it */
+.ir.sel a { padding-left: var(--s2); }
+.ilist .none { padding: var(--s3) 0; }
 .named { width: 100%; font: var(--t-label); margin-top: var(--s3); }
 .named th, .named td { padding: 4px 0; text-align: left; vertical-align: baseline; }
 .named thead th { color: var(--ink-2); border-bottom: 1px solid var(--edge); padding-bottom: 6px; }
@@ -434,6 +462,7 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
   .tview { flex: none; }
   .tscroll { overflow: visible; }
   .readout { border: 0; border-top: 1px solid var(--edge); padding: var(--s2) var(--gutter) var(--s6); overflow: visible; }
+  .ilist { flex: none; height: 70vh; overscroll-behavior: auto; }   /* a phone: the index scrolls in a box most of a screen tall; at its ends a swipe scrolls the page */
   .ftbl thead { display: none; }
   .ftbl, .ftbl tbody { display: block; }
   .ftbl tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--grid); }

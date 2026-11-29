@@ -95,6 +95,7 @@ async function start() {
     cols[name] = offset % T.BYTES_PER_ELEMENT ? new T(buf.slice(offset, offset + n * T.BYTES_PER_ELEMENT)) : new T(buf, offset, n);
   }
   missionTypes();
+  overviewEl = readout?.querySelector('.overview');                   // the index's place, kept should a summary replace it
   listen();
   const gl = canvas && glContext(canvas);
   if (gl) {
@@ -118,9 +119,12 @@ async function start() {
     say(lost);
   }
   named = true;
+  buildIndex();
   if (S.a && index && !index.has(S.a)) { S.a = ''; write(true); }       // a key this data does not hold
   apply();
-  window.longshot = { field, state: S, manifest: man, keys, cols, rows: () => rows().slice(), select };   // for tools/browser_check.py
+  window.longshot = { field, state: S, manifest: man, keys, cols, rows: () => rows().slice(), select,   // for tools/browser_check.py
+    index: () => ({ items: items.flatMap((it, k) => it.gap ? [] : it.h ? [[it.h, it.c]] : k === 0 ? [[sections[it.s].h, it.c], it.r] : [it.r]),
+      rows: items.filter(isRow).length, drawn: ispace ? ispace.querySelectorAll('.ir').length : 0 }) };
 }
 
 // A line in the figure where the chart would be: no WebGL2, or the files did not load.
@@ -196,15 +200,20 @@ function setControl(name, value) {
 const showDv = () => { const out = E['dv-value']; if (out) out.value = (S.dv || +E.dv.max).toFixed(1); };
 
 function select(key, focus) {
-  if (key && !S.a) opener = document.activeElement;                    // closing gives the focus back
+  if (key && !S.a) { opener = document.activeElement; fromIndex = !!ilist?.contains(opener); }   // closing gives the focus back
+  const was = S.a;
   S.a = key;
   write();
   sel = rowAt(key);
   field?.select(sel >= 0 && sel < n ? sel : -1);
   if (sel >= 0 && sel < n) field?.reveal(sel);
   show(key, focus);
+  renderIndex();                                                       // the selected row's mark
   if (S.view === 'table') markRow();                                    // the rows stay, so the link that opened it can take the focus back
-  if (!key && focus) (opener?.isConnected && opener !== document.body && opener.getClientRects().length ? opener : S.view === 'table' ? E.q : canvas)?.focus();
+  // the focus goes back where it came from; an index row is drawn afresh, so to the closed asteroid's row if it is drawn
+  const back = () => opener?.isConnected && opener !== document.body && opener.getClientRects().length ? opener
+    : fromIndex ? focusRow(rowAt(was)) || ilist : null;
+  if (!key && focus) (back() || (S.view === 'table' ? E.q : canvas))?.focus();
 }
 
 // ---- the filter: Max Δv, the search and the mission --------------------------------------------
@@ -228,6 +237,7 @@ function filter() {
   listed = null;
   if (field && field.hot >= 0 && !field.mask[field.hot]) field.hover(-1);
   legend();
+  queueIndex();                                                        // the readout's index follows every filter
 }
 // The rows the table lists: those in the filter. Sorted.
 function rows() {
@@ -344,6 +354,7 @@ function view() {
   if (table) renderTable();
   legend();
   suggest();
+  queueIndex();                                                        // in the table the index ignores the chart's zoom
 }
 
 // The table's columns: heading ("Quantity (unit)", the unit never in the cells), numeric, the direction a first
@@ -477,42 +488,34 @@ async function show(key, focus) {
   if (!readout || (readout.dataset.key || '') === key) { if (focus && key) readout.querySelector('h2')?.focus(); return; }
   loading?.abort();
   if (!defaults) defaults = [...readout.childNodes];
+  if (!readout.dataset.key && ilist) listTop = ilist.scrollTop;          // leaving the index: where it was scrolled to
   readout.dataset.key = key;
-  if (!key) { readout.replaceChildren(...defaults); document.title = title; return; }
+  if (!key) {
+    readout.replaceChildren(...defaults);
+    document.title = title;
+    if (ilist) { ilist.scrollTop = listTop; renderIndex(); }            // back where the visitor left it
+    return;
+  }
   const r = rowAt(key), row = r >= 0 ? rowOf(r) : null, url = entryUrl(key);
   // Until the entry's summary arrives: the name, and the number and designation beside it where the name is not the designation.
   const box = document.createElement('div');
   box.className = 'selected';
   box.innerHTML = `<div class="sel-head"><div><h2 tabindex="-1">${esc(row ? row[2] || row[1] : '')}</h2></div>` +
-    '<button type="button" class="btn" data-close>Close</button></div><div class="sel-body"></div>' +
-    `<div class="sel-go"><a class="btn btn-solid" data-open href="${esc(url.href)}">Full details for ${esc(row ? row[2] || row[1] : '')}</a></div>`;
+    '<button type="button" class="btn" data-close>Close</button></div><div class="sel-body"></div>';
+  // Full details comes with the summary, below it: never alone at the top, then pushed down as the summary arrives
+  const go = () => box.insertAdjacentHTML('beforeend',
+    `<div class="sel-go"><a class="btn btn-solid" data-open href="${esc(url.href)}">Full details for ${esc(row ? row[2] || row[1] : '')}</a></div>`);
   box.querySelector('[data-close]').onclick = () => select('', true);
   readout.replaceChildren(box);
   readout.scrollTop = 0;
   if (focus) box.querySelector('h2').focus();
   const body = box.querySelector('.sel-body'), ctl = loading = new AbortController();
   try {
-    let got = cache.get(key);
-    if (!got) {
-      const res = await fetch(url, { signal: ctl.signal });
-      if (!res.ok) throw new Error(res.status);
-      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-      const main = doc.getElementById('entry'), summary = main?.querySelector('#summary');
-      if (!summary) throw new Error('no summary');
-      for (const at of ['href', 'src']) {                                 // the page's links are relative to a/, and its anchors are its own
-        for (const el of summary.querySelectorAll(`[${at}]`)) el.setAttribute(at, new URL(el.getAttribute(at), url).href);
-      }
-      for (const h of summary.querySelectorAll('h1')) {                   // the page's heading is the readout's second level
-        const h2 = doc.createElement('h2');
-        for (const { name, value } of h.attributes) h2.setAttribute(name, value);
-        h2.append(...h.childNodes);
-        h.replaceWith(h2);
-      }
-      got = { html: summary.outerHTML, title: doc.title, name: main.querySelector('h1')?.textContent.trim() || '' };
-      cache.set(key, got);
-    }
+    // prefetched on hover, the summary is here already and fills the readout in this same step
+    const got = cache.get(key) || await loadEntry(key);
     if (ctl.signal.aborted) return;
     body.innerHTML = got.html;
+    go();
     // The summary opens with the asteroid's name: Close joins that line, and the placeholder heading goes.
     const head = body.querySelector('.ehead') || body.querySelector('h2')?.parentElement, h2 = body.querySelector('h2');
     if (head && h2) {
@@ -525,8 +528,198 @@ async function show(key, focus) {
     document.title = got.title || title;
   } catch (err) {
     if (ctl.signal.aborted) return;
-    body.innerHTML = '<p>Entry not loaded.</p>';
+    body.innerHTML = '<p class="none">Summary not loaded</p>';
+    go();                                                              // the asteroid's page may still open
   }
+}
+
+// An asteroid's summary, lifted from its page: from the cache, or fetched once however many ask for it.
+const pending = new Map();
+function loadEntry(key) {
+  if (cache.has(key)) return Promise.resolve(cache.get(key));
+  if (pending.has(key)) return pending.get(key);
+  const url = entryUrl(key);
+  const job = (async () => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const main = doc.getElementById('entry'), summary = main?.querySelector('#summary');
+    if (!summary) throw new Error('no summary');
+    for (const at of ['href', 'src']) {                                   // the page's links are relative to a/, and its anchors are its own
+      for (const el of summary.querySelectorAll(`[${at}]`)) el.setAttribute(at, new URL(el.getAttribute(at), url).href);
+    }
+    for (const h of summary.querySelectorAll('h1')) {                     // the page's heading is the readout's second level
+      const h2 = doc.createElement('h2');
+      for (const { name, value } of h.attributes) h2.setAttribute(name, value);
+      h2.append(...h.childNodes);
+      h.replaceWith(h2);
+    }
+    const got = { html: summary.outerHTML, title: doc.title, name: main.querySelector('h1')?.textContent.trim() || '' };
+    cache.set(key, got);
+    return got;
+  })();
+  pending.set(key, job);
+  job.catch(() => {}).finally(() => pending.delete(key));
+  return job;
+}
+// A rock or a row the pointer rests on, or a row the focus is on: its summary fetched ahead, so a click shows it at once.
+let ahead = 0;
+function prefetch(r) {
+  clearTimeout(ahead);
+  if (r < 0 || r >= n || !keys) return;
+  const key = keys[r][0];
+  if (!cache.has(key)) ahead = setTimeout(() => loadEntry(key).catch(() => {}), 120);   // a rest, not a pointer passing over
+}
+
+// ---- the index: the readout's home, every asteroid the chart shows, by Δv (CAP-32) -------------------
+
+// The asteroids in the filters (Max Δv, the mission type, Find) and, in the chart, in view at its zoom: Named, then
+// Others, each by Δv, cheapest first, as the readout's named list was. A virtual list: every item is ROW px tall, so
+// the scroll position says which items to draw, and only those (about 30) are in the page, whatever the count; the
+// row that has the focus is always drawn, so the focus never drops out of the list. Hovering a row rings its rock in
+// the chart; hovering a rock marks its row; a row is a link to the asteroid, which the page's link handler opens in
+// the readout. The arrow keys, Page Up and Down, Home and End move the focus through it.
+const ROW = 30;                                                       // style.css .ir and .isec: the same height
+// The one blank between the sections is half a row (style.css .igap): every item after it sits SHAVE px higher.
+const SHAVE = ROW / 2;
+let gapK = -1;                                                         // the blank's item, or -1 with one section
+const yOf = k => k * ROW - (gapK >= 0 && k > gapK ? SHAVE : 0);         // an item's top, in the list's coordinates
+const kAt = y => Math.floor((gapK >= 0 && y >= yOf(gapK + 1) ? y + SHAVE : y) / ROW);   // the item at a height
+let overviewEl = null, ilist = null, ihead = null, iwin = null, ikeep = null, ispace = null, items = [], posOf = null, order = null;
+let sections = [];                                                     // [{h, c}]: each section's name and count
+let listTop = 0, lastView = '', queued = false, fromIndex = false, version = 0, drawn = '', focusR = -1;
+const inView = r => {
+  if (!field || S.view !== 'chart' || field.z <= 1.001) return true;
+  const V = field.V, dv = cols.dv[r], ly = field.ly[r];
+  return dv >= V.x0 && dv <= V.x1 && ly >= V.y0 && ly <= V.y1;
+};
+// The items: rows {r, p, c, s} (the row, its place in its section, the section's size, the section) and, before every
+// section but the first, a blank {gap, s} that ends the section before it, then its heading {h, c, s}. Every item is ROW
+// tall, the blank too. The first section's heading is the pinned one at the top of the list, which always names the
+// section scrolled into.
+function indexItems() {
+  order ||= Array.from({ length: n }, (_, i) => i).sort((a, b) => cols.dv[a] - cols.dv[b] || (keyOf(a) < keyOf(b) ? -1 : 1));
+  const named = [], others = [];
+  for (const r of order) if (full[r] && inView(r)) (cols.named[r] ? named : others).push(r);
+  const out = [];
+  posOf = new Int32Array(n).fill(-1);
+  sections = [];
+  gapK = -1;
+  for (const [h, rs] of [['Named asteroids', named], ['Asteroid designation', others]]) {
+    if (!rs.length) continue;
+    const s = sections.push({ h, c: rs.length }) - 1;
+    if (s) { gapK = out.length; out.push({ gap: true, s: s - 1 }, { h, c: rs.length, s }); }
+    rs.forEach((r, p) => { posOf[r] = out.length; out.push({ r, p: p + 1, c: rs.length, s }); });
+  }
+  return out;
+}
+// A section's heading, as the pinned header and the in-list one both read: its name and count, and the column's unit.
+const sectionHead = (h, c) => `<span>${h} (<span class="n">${count(c)}</span>)</span><span>${dvHead}</span>`;
+let dvHead = 'Δv (km/s)';
+function buildIndex() {
+  overviewEl ||= readout?.querySelector('.overview');                 // start() keeps it, should a summary be showing
+  if (!overviewEl || !keys || ilist) return;
+  dvHead = overviewEl.querySelector('thead th.num')?.innerHTML || dvHead;
+  const held = overviewEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+  // the scroll box holds the pinned heading (sticky, so it shares the rows' width and scrollbar) and the list
+  overviewEl.innerHTML = '<div class="ilist" tabindex="-1"><div class="ihead isec" role="heading" aria-level="3"></div>' +
+    '<div class="ispace" role="list" aria-label="Asteroids the chart shows, by Δv (km/s), cheapest first"><div class="iwin"></div><div class="ikeep"></div></div></div>';
+  ilist = overviewEl.querySelector('.ilist'); [ihead, ispace] = ilist.children; [iwin, ikeep] = ispace.children;
+  ilist.addEventListener('scroll', () => requestAnimationFrame(renderIndex), { passive: true });
+  new ResizeObserver(() => renderIndex()).observe(ilist);              // a taller box, a turned phone: more rows to draw
+  const rowOfEvent = e => e.target.closest?.('.ir');
+  ilist.addEventListener('mouseover', e => { const row = rowOfEvent(e); if (row && field && S.view === 'chart') field.hover(+row.dataset.i); });
+  ilist.addEventListener('mouseleave', () => field?.hover(-1));
+  ilist.addEventListener('focusin', e => {
+    const row = rowOfEvent(e);
+    focusR = row ? +row.dataset.i : -1;
+    prefetch(focusR);
+    // the keyboard's focus rings the rock too; the tip stays silent, since the row has just been read out
+    if (row && field && S.view === 'chart' && e.target.matches?.(':focus-visible')) { tip?.setAttribute('aria-hidden', 'true'); field.hover(focusR); }
+  });
+  ilist.addEventListener('focusout', e => {
+    if (ilist.contains(e.relatedTarget)) return;
+    focusR = -1;
+    tip?.removeAttribute('aria-hidden');
+    field?.hover(-1);
+  });
+  ilist.addEventListener('keydown', stepIndex);
+  updateIndex();
+  if (held != null) (focusRow(rowAt(held)) || ilist).focus({ preventScroll: true });   // the focus was on a static link
+}
+function updateIndex() {
+  if (!ilist) return;
+  items = indexItems();
+  version++;
+  renderIndex();
+}
+function queueIndex() {
+  if (queued || !ilist) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; updateIndex(); });
+}
+const focusRow = r => r >= 0 ? ispace?.querySelector(`.ir[data-i="${r}"] a`) : null;
+const isRow = it => it.r !== undefined;
+function itemHtml(k) {
+  const it = items[k];
+  if (it.gap) return '<div class="igap" aria-hidden="true"></div>';
+  if (it.h) return `<div class="isec" role="listitem"><span role="heading" aria-level="3" class="isec-h">${sectionHead(it.h, it.c)}</span></div>`;
+  const r = it.r, row = keys[r];
+  return `<div class="ir${field && r === field.hot ? ' hot' : ''}${r === sel ? ' sel' : ''}" role="listitem" aria-setsize="${it.c}" ` +
+    `aria-posinset="${it.p}" data-i="${r}"><a href="a/${encodeURIComponent(row[0])}.html"><span class="nm">${esc(row[2] || row[1])}</span>` +
+    `<span class="vh">, Δv </span><span class="num">${cols.dv[r].toFixed(3)}</span><span class="vh"> km/s</span></a></div>`;
+}
+function renderIndex() {
+  if (!ilist || !ilist.isConnected) return;
+  ispace.style.height = yOf(items.length) + 'px';                     // first, so the browser clamps the scroll to it
+  // the rows show below the pinned heading, one ROW tall: the list's own coordinates start under it
+  const top = ilist.scrollTop, h = Math.max(ROW, (ilist.clientHeight || 640) - ROW);
+  // the pinned heading names the section scrolled into
+  const at = items[Math.min(items.length - 1, kAt(top))], sec = sections[at ? at.s : 0];
+  const said = sec ? sectionHead(sec.h, sec.c) : `<span>Asteroids (<span class="n">0</span>)</span><span>${dvHead}</span>`;
+  if (ihead.innerHTML !== said) ihead.innerHTML = said;
+  const first = Math.max(0, Math.min(kAt(top) - 8, items.length - 1)), last = Math.min(items.length, kAt(top + h) + 9);
+  const keep = focusR >= 0 && posOf ? posOf[focusR] : -1, kept = keep >= 0 && (keep < first || keep >= last) ? keep : -1;
+  // the same rows, the same list, the same selection and the same row kept: nothing to redraw
+  const now = `${first} ${last} ${version} ${sel} ${kept}`;
+  if (now === drawn) return;
+  drawn = now;
+  const had = ispace.contains(document.activeElement) ? +document.activeElement.closest('.ir')?.dataset.i : -1;
+  iwin.style.transform = `translateY(${yOf(first)}px)`;
+  let html = '';
+  for (let k = first; k < last; k++) html += itemHtml(k);
+  if (!items.length) html = `<p class="none">${field && S.view === 'chart' && field.z > 1.001 ? 'None in view' : 'None under these filters'}</p>`;
+  iwin.innerHTML = html;
+  // the focused row, scrolled out of the window: still drawn, in its place, so the focus stays in the list
+  ikeep.style.top = kept >= 0 ? yOf(kept) + 'px' : '0';
+  ikeep.innerHTML = kept >= 0 ? itemHtml(kept) : '';
+  if (had >= 0) (focusRow(had) || ilist).focus({ preventScroll: true });   // redrawn: the focus kept
+}
+// The keys move the focus through the rows: up and down one, a page, the first, the last.
+function stepIndex(e) {
+  const row = e.target.closest?.('.ir');
+  if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
+  const view = ilist.clientHeight - ROW, page = Math.max(1, Math.floor(view / ROW) - 1), k = posOf[+row.dataset.i];
+  const by = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+  let to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : by ? k + by : -1;
+  if (to < 0 && !by && e.key !== 'Home') return;
+  to = Math.max(0, Math.min(items.length - 1, to));
+  const dir = to > k || e.key === 'Home' ? 1 : -1;                     // past a section's blank and heading
+  while (to >= 0 && to < items.length && !isRow(items[to])) to += dir;
+  if (to < 0 || to >= items.length) to = k;
+  e.preventDefault();
+  const y = yOf(to);                                                   // in the list's coordinates, under the pinned heading
+  if (y < ilist.scrollTop) ilist.scrollTop = y;
+  else if (y + ROW > ilist.scrollTop + view) ilist.scrollTop = y + ROW - view;
+  const target = focusR = items[to].r;                                  // the redraw may move the focus, and focusR with it
+  renderIndex();
+  focusRow(target)?.focus({ preventScroll: true });
+}
+// The rock under the pointer, marked in the index where its row is drawn.
+function markHot(i) {
+  if (!ispace) return;
+  for (const e of ispace.querySelectorAll('.ir.hot')) e.classList.remove('hot');
+  if (i >= 0) ispace.querySelector(`.ir[data-i="${i}"]`)?.classList.add('hot');
 }
 
 // ---- the tip --------------------------------------------------------------------------------
@@ -534,6 +727,8 @@ async function show(key, focus) {
 // The rock under the pointer: its name, Δv and diameter, and with a mission type its viability. A measured diameter
 // is its value; an estimate is its 90% range, and says so; so is an estimated viability.
 function hover(i) {
+  markHot(i);                                                          // the index marks the rock under the pointer
+  prefetch(i);
   if (!tip) return;
   tip.hidden = i < 0 || i === sel;                                       // the selected rock has its tags and the readout
   if (tip.hidden) return;
@@ -651,6 +846,8 @@ function drawAxes(f) {
   if (tagX) span('ax-tag', `left:${sx}px;top:${B + 5}px;transform:translateX(-50%)`, xs);
 
   axes.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${svg}</svg>${html}`;
+  const seen = `${f.V.x0} ${f.V.x1} ${f.V.y0} ${f.V.y1}`;
+  if (seen !== lastView) { lastView = seen; queueIndex(); }             // zoomed or panned: the index holds what is in view
 
   // the zoom buttons, and the legend's estimated mark once the dots turn into outlines
   const z = f.z;
@@ -703,6 +900,7 @@ function listen() {
     const hit = a.pathname.match(/\/a\/([^/]+)\.html$/), key = hit && decodeURIComponent(hit[1]);
     if (!key || (index && !index.has(key)) || a.hash) return;
     e.preventDefault();
+    if (!S.a) a.focus({ preventScroll: true });                        // a click does not focus a link everywhere: Close comes back here
     select(key, true);
   });
   if (tip && !tip.hasAttribute('role')) tip.setAttribute('role', 'status');

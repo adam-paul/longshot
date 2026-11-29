@@ -310,7 +310,7 @@ SHOWN = "+(document.querySelector('#legend li[data-k=shown] .n')?.textContent ||
 SUBMIT = "document.querySelector('#controls').requestSubmit()"
 SELECTED = "!!document.querySelector('#readout #summary')"
 OPEN = "!!document.querySelector('#readout .selected')"          # a selection, whether or not its entry has loaded
-DEFAULT = "!!document.querySelector('#readout .named') && !document.querySelector('#readout #summary')"
+DEFAULT = "!!document.querySelector('#readout .overview') && !document.querySelector('#readout #summary')"
 # The legend line: its text, whether the estimated mark is the zoomed outline, and each item's count by its key
 # (shown, measured, estimated, loose; with a mission type, viable, chance and not).
 LEGEND = """(() => { const l = document.querySelector('#legend'); return { text: l.innerText.replace(/\\s+/g, ' ').trim(),
@@ -718,15 +718,15 @@ def run(args):
         browser.js("longshot.field.home()")
         settle()
         browser.click(*browser.js(CENTRE % q("#readout [data-close]")))
-        checks["Close restores the named list and gives the focus back"] = browser.until(
+        checks["Close restores the index and gives the focus back"] = browser.until(
             f"{DEFAULT} && !location.search.includes('a=') && longshot.field.sel === -1 && document.activeElement.id === 'field'", 5)
-        named = browser.js("(() => { const a = document.querySelector('#readout .named a'); if (!a) return null; const r = a.getBoundingClientRect();"
-                           " return [r.left + r.width / 2, r.top + r.height / 2, a.getAttribute('href'), a.textContent]; })()")
+        named = browser.js("(() => { const a = document.querySelector('#readout .ir a'); if (!a) return null; const r = a.getBoundingClientRect();"
+                           " return [r.left + r.width / 2, r.top + r.height / 2, a.getAttribute('href'), a.querySelector('.nm')?.textContent || a.textContent]; })()")
         if named:
             path = browser.js("location.pathname")
             browser.click(named[0], named[1])
             key = re.search(r"a/([^/]+)\.html", named[2]).group(1)
-            checks["a named asteroid's link selects it in place"] = browser.until(
+            checks["an index row selects its asteroid in place"] = browser.until(
                 f"location.pathname === {q(path)} && location.search.includes('a={key}') && {SELECTED}", 10)
             if len(entries) > 1:
                 browser.js(f"longshot.select({q(keys[entries[1]][0])}, false)")
@@ -894,6 +894,126 @@ def run(args):
     checks["Tab onto the chart rings it"] = browser.js(RING)
     browser.js("document.activeElement?.blur()")
 
+    # ---- the readout's index (CAP-32): every rock the chart shows, by Δv, Named then Others; a virtual list
+    INDEX = """(() => { const f = longshot.field, x = longshot.index(), rows = x.items.filter(v => !Array.isArray(v)), V = f.V;
+      const want = []; for (let i = 0; i < f.n; i++) if (f.mask[i] && (f.z <= 1.001 || (f.cols.dv[i] >= V.x0 && f.cols.dv[i] <= V.x1 && f.ly[i] >= V.y0 && f.ly[i] <= V.y1))) want.push(i);
+      const named = rows.filter(r => f.cols.named[r]), sorted = a => a.every((r, k) => !k || f.cols.dv[a[k - 1]] <= f.cols.dv[r]);
+      return { rows: rows.length, x: x.rows, want: want.length, same: rows.length === want.length && want.every(i => rows.includes(i)),
+               namedFirst: rows.slice(0, named.length).every(r => f.cols.named[r]), sorted: sorted(named) && sorted(rows.slice(named.length)),
+               heads: x.items.filter(v => Array.isArray(v)), drawn: x.drawn }; })()"""
+    idx = {}
+    for name, m, dv in (("all", "", ""), ("surface", "surface", ""), ("surface-6", "surface", "6")):
+        browser.js(SET % (q("m"), q(m)))
+        browser.js(SET % (q("dv"), q(dv or "12")))
+        settle(0.2)
+        idx[name] = browser.js(INDEX)
+    report["index"] = idx
+    checks["the index lists every rock in the filters, Named then Others, each by Δv, and follows Max Δv and the mission type"] = all(
+        v["same"] and v["namedFirst"] and v["sorted"] and v["rows"] == v["x"] and sum(c for _, c in v["heads"]) == v["rows"] for v in idx.values()) \
+        and idx["all"]["rows"] > idx["surface"]["rows"] > idx["surface-6"]["rows"] > 0
+    checks["the index draws only the rows on screen"] = idx["all"]["rows"] > 1000 and 0 < idx["all"]["drawn"] < 60
+    browser.js(SET % (q("m"), q("")))
+    browser.js(SET % (q("dv"), q("12")))
+    settle(0.2)
+    browser.js("longshot.field.zoom(8)")
+    settle(0.3)
+    zoomed = report["index_zoomed"] = browser.js(INDEX)
+    checks["zoomed in, the index holds only the rocks in view"] = zoomed["same"] and 0 < zoomed["rows"] < idx["all"]["rows"]
+    browser.js("longshot.field.home()")
+    settle(0.3)
+    linked = browser.js("""(() => { const rows = document.querySelectorAll('#readout .ir'), r = rows[2];
+      r.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const ring = longshot.field.hot === +r.dataset.i;
+      document.querySelector('#readout .ilist').dispatchEvent(new MouseEvent('mouseleave'));
+      const off = longshot.field.hot === -1, i = +rows[4].dataset.i;
+      longshot.field.hover(i);
+      const marked = document.querySelector('#readout .ir.hot')?.dataset.i == i;
+      longshot.field.hover(-1);
+      return { ring, off, marked }; })()""")
+    checks["hovering a row rings its rock, and hovering a rock marks its row"] = linked == {"ring": True, "off": True, "marked": True}
+    browser.js("document.querySelector('#readout .ilist').scrollTop = 3000")
+    settle(0.3)
+    VISIBLE = """(() => { const box = document.querySelector('#readout .ilist').getBoundingClientRect();
+      const a = [...document.querySelectorAll('#readout .ir a')].find(a => { const r = a.getBoundingClientRect(); return r.top > box.top + 40 && r.bottom < box.bottom - 40; });
+      if (!a) return null; const r = a.getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2, +a.parentElement.dataset.i]; })()"""
+    row = browser.js(VISIBLE)
+    if row:
+        browser.click(row[0], row[1])
+        opened = browser.until(f"{SELECTED} && location.search.includes('a=' + {q('')} + longshot.keys[{row[2]}][0])", 10)
+        browser.click(*browser.js(CENTRE % q("#readout [data-close]")))
+        browser.until(DEFAULT, 5)
+        settle(0.2)
+        back = browser.js(f"[document.querySelector('#readout .ilist').scrollTop, document.activeElement.closest?.('.ir')?.dataset.i]")
+        report["index_back"] = back
+        checks["a row opens its asteroid, and Close brings the index back where it was, the focus on that row"] = (
+            opened and back[0] == 3000 and back[1] == str(row[2]))
+    browser.js("document.querySelector('#readout .ilist').scrollTop = 0; document.activeElement?.blur()")
+    # the keys: Down past a section's heading, End to the last row; scrolled far away, the focused row stays drawn
+    keyed = browser.js("""(() => { const f = longshot.field, x = () => longshot.index().items, l = document.querySelector('#readout .ilist');
+      const named = x().findIndex(v => Array.isArray(v) && v[0] === 'Asteroid designation') - 1;     // rows before the Others heading
+      const rows = [...document.querySelectorAll('#readout .ir a')]; rows[named - 1].focus();
+      const key = k => rows[0].dispatchEvent && document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      key('ArrowDown'); const crossed = !f.cols.named[+document.activeElement.closest('.ir').dataset.i];
+      key('End'); const end = +document.activeElement.closest('.ir').dataset.i === x()[x().length - 1];
+      l.scrollTop = 0; l.dispatchEvent(new Event('scroll'));
+      return { crossed, end, scrolled: l.scrollTop }; })()""")
+    settle(0.2)
+    kept = browser.js("[document.activeElement.closest?.('.ir')?.dataset.i, longshot.index().items.slice(-1)[0] + '', document.querySelector('#readout .ikeep .ir') !== null]")
+    report["index_keys"] = {**keyed, "kept": kept}
+    checks["the keys move through the index, past a section's heading, and the focused row stays drawn when scrolled away"] = (
+        keyed["crossed"] and keyed["end"] and kept[0] == kept[1] and kept[2])
+    browser.js("document.activeElement?.blur()")
+    # a section heading is a list item a screen reader hears; a row says its unit
+    aria = browser.js("""(() => { const p = document.querySelector('#readout .ihead'), s = document.querySelector('#readout .ispace .isec'), r = document.querySelector('#readout .ir');
+      return [p.getAttribute('role'), p.textContent.startsWith('Named asteroids ('), r.getAttribute('aria-setsize') === p.querySelector('.n').textContent.replace(/,/g, ''),
+              s?.getAttribute('role'), s?.querySelector('[role=heading]')?.textContent.startsWith('Asteroid designation ('), r.textContent.includes('km/s')]; })()""")
+    report["index_aria"] = aria
+    checks["the index's sections are headings a screen reader hears, each counting its own rows, and a row gives its unit"] = aria == ["heading", True, True, "listitem", True, True]
+    # the pinned heading names the section scrolled into
+    pinned = browser.js("""(async () => { const l = document.querySelector('#readout .ilist'), at = () => document.querySelector('#readout .ihead').textContent;
+      const a = at(); l.scrollTop = 3000; l.dispatchEvent(new Event('scroll')); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const b = at(); l.scrollTop = 0; l.dispatchEvent(new Event('scroll')); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return [a, b, getComputedStyle(document.querySelector('#readout .ihead')).position]; })()""")
+    report["index_pinned"] = pinned
+    checks["the pinned heading names the section scrolled into"] = pinned[0].startswith("Named asteroids") and pinned[1].startswith("Asteroid designation") and pinned[2] == "sticky"
+    # the blank between the sections is half a row, and the rows after it stay where the list puts them
+    gap = browser.js("""(() => { const g = document.querySelector('#readout .igap'); if (!g) return null;
+      const last = g.previousElementSibling.getBoundingClientRect(), head = g.nextElementSibling.getBoundingClientRect(), first = g.nextElementSibling.nextElementSibling?.getBoundingClientRect();
+      return [Math.round(head.top - last.bottom), first ? Math.round(first.top - head.bottom) : 0]; })()""")
+    report["index_gap"] = gap
+    checks["a half-row blank ends the named section, and the next heading sits right over its rows"] = gap == [15, 0]
+    # an asteroid the pointer rested on opens in one step, its summary and Full details together; one not fetched yet
+    # shows no Full details until its summary is there (no button alone at the top, then pushed down)
+    flash = browser.js("""(async () => { const f = longshot.field, k = longshot.keys, rows = longshot.index().items.filter(v => !Array.isArray(v));
+      const a = rows[40], b = rows[80]; f.hover(a); await new Promise(r => setTimeout(r, 600)); f.hover(-1);
+      longshot.select(k[a][0], false); const warm = [!!document.querySelector('#readout #summary'), !!document.querySelector('#readout .sel-go')];
+      longshot.select('', false); longshot.select(k[b][0], false);
+      const cold = [!!document.querySelector('#readout #summary'), !!document.querySelector('#readout .sel-go')];
+      await new Promise(r => setTimeout(r, 1500));
+      const later = [!!document.querySelector('#readout #summary'), !!document.querySelector('#readout .sel-go'),
+                     document.querySelector('#readout .sel-go')?.previousElementSibling?.contains(document.querySelector('#readout #summary'))];
+      longshot.select('', false); return { warm, cold, later }; })()""")
+    report["readout_flash"] = flash
+    checks["a hovered asteroid's summary opens in one step, and Full details never shows before its summary"] = (
+        flash["warm"] == [True, True] and flash["cold"] == [False, False] and flash["later"] == [True, True, True])
+    # a taller window draws more rows, without a scroll
+    browser.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": 1400, "deviceScaleFactor": args.dpr, "mobile": False})
+    settle(0.4)
+    tall = browser.js("(() => { const l = document.querySelector('#readout .ilist'), w = l.querySelector('.iwin'); return [l.clientHeight, w.getBoundingClientRect().bottom - l.getBoundingClientRect().top]; })()")
+    browser.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": args.dpr, "mobile": False})
+    settle(0.4)
+    report["index_tall"] = tall
+    checks["a taller window fills the index without a scroll"] = tall[1] >= tall[0]
+    # scrolled deep, a filter that empties the list puts it back at the top at once
+    browser.js("document.querySelector('#readout .ilist').scrollTop = 100000")
+    settle(0.2)
+    browser.js(SET % (q("q"), q("zzzzzz")))
+    settle(0.3)
+    empty = browser.js("[document.querySelector('#readout .ilist').scrollTop, document.querySelector('#readout .ilist .none')?.textContent]")
+    browser.js(SET % (q("q"), q("")))
+    settle(0.2)
+    checks["a filter that empties the index says so, at the top"] = empty[0] == 0 and bool(empty[1])
+
     # ---- motion: stops when asked to; stops when nothing in view turns
     browser.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]})
     still = browser.js(IDLE)
@@ -957,6 +1077,10 @@ def run(args):
         settle(0.3)
         checks["at phone width nothing scrolls sideways"] = browser.js("document.documentElement.scrollWidth <= 390")
         checks["at home a finger on the chart scrolls the page"] = browser.js("longshot.field.canvas.style.touchAction") == "pan-y"
+        # the index scrolls in a box at most a screen tall, so the page stays short (CAP-32)
+        box = browser.js("(() => { const l = document.querySelector('#readout .ilist'); return l ? [l.clientHeight, l.scrollHeight, innerHeight, document.documentElement.scrollHeight] : null; })()")
+        report["phone_index"] = box
+        checks["on a phone the index scrolls in a box no taller than the screen"] = bool(box) and 0 < box[0] <= box[2] and box[1] > box[0] and box[3] < 4 * box[2]
         target = browser.js("longshot.field.pick(longshot.field.M.l + longshot.field.pw / 2, longshot.field.M.t + longshot.field.ph * 0.7, 300)")
         browser.js(f"(() => {{ const r = longshot.field.canvas.getBoundingClientRect(), y = r.top + longshot.field.sy({target}); if (y < 60 || y > innerHeight - 60) scrollBy(0, y - innerHeight / 2); }})()")
         settle()
