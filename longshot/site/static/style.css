@@ -49,7 +49,6 @@ time, .nb { white-space: nowrap; }
 .u, .lab, .k { color: var(--ink-2); }
 .none { font: var(--t-label); color: var(--ink-2); }
 .note { font: var(--t-prose); margin-top: var(--s3); max-width: 72ch; }      /* prose is content: white */
-.cap { font: var(--t-small); color: var(--ink-2); margin: var(--s3) 0; max-width: 72ch; }
 .turn { animation: turn linear infinite; transform-origin: 0 0; }
 @keyframes turn { to { transform: rotate(-360deg); } }   /* the way the field turns */
 @media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
@@ -411,21 +410,23 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
 .ltbl .sz .g { margin-right: 6px; }
 .ltbl td.tel { white-space: normal; min-width: 14ch; }
 
-/* the method page: labelled lines read from the method files */
-.doc .facts { display: grid; table-layout: auto; }
-.doc dl.facts > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s4); padding: 7px 0; border-top: 1px solid var(--grid); }
-.doc dl.facts dt { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
-.doc dl.facts dd > * + * { margin-left: var(--s3); }
-.doc .v.t { font: var(--t-prose); }
-.doc .r, .doc .gr { color: var(--ink-2); font: var(--t-small); }
-.doc .src { font: var(--t-small); color: var(--ink-2); margin-top: var(--s1); overflow-wrap: anywhere; }
-.doc .th { margin-top: var(--s3); }
-.doc .sec h3 { margin-top: var(--s5); }
-.doc .alt { font: var(--t-small); color: var(--ink-2); display: grid; gap: 2px; margin-top: var(--s1); }
-.doc .alt b { color: var(--ink); }
-.doc .srcs { font: var(--t-small); color: var(--ink-2); display: grid; gap: var(--s1); margin-top: var(--s3); overflow-wrap: anywhere; }
-.doc .marks th { width: 160px; }
-.doc .marks td { font: var(--t-prose); }
+/* the method page: a reference page of tables. Content in the label face at one size, white; a citation in the
+   small face, grey; no sentence in the serif (docs/design.md section 5) */
+.doc .sec h3 { font: var(--t-body); margin: var(--s6) 0 var(--s2); }
+.doc .tbl.mt { margin-top: var(--s2); }
+.doc .tbl.mkv tbody th, .doc .tbl.crit tbody th, .doc .tbl.crit3 tbody th { width: 260px; padding-right: var(--s4); }
+.doc .tbl.thr tbody th { width: 96px; white-space: nowrap; }
+.doc .tbl.marks tbody th { white-space: nowrap; }
+.doc .tbl.crit td:nth-child(2), .doc .tbl.crit td:last-child, .doc .tbl.crit3 td:last-child { white-space: nowrap; }
+.doc .tbl.crit3 td:last-child { white-space: normal; width: 32%; }
+.doc .tbl.mt ul { display: grid; gap: 2px; }
+.doc .tbl.crit { table-layout: fixed; }                     /* the mission types' tables line up */
+.doc .tbl.crit th:nth-child(1) { width: 260px; } .doc .tbl.crit th:nth-child(2) { width: 130px; } .doc .tbl.crit th:nth-child(4) { width: 110px; }
+.doc .tbl.exc tbody th { white-space: nowrap; padding-right: var(--s4); }
+.doc .def { font: var(--t-label); margin-top: var(--s2); }
+.doc .cite { font: var(--t-small); color: var(--ink-2); margin-top: var(--s2); }
+.doc .refs { font: var(--t-small); color: var(--ink-2); display: grid; gap: var(--s1); overflow-wrap: anywhere; }
+.doc .lim { font: var(--t-label); display: grid; gap: var(--s2); }
 .doc .counts { max-width: 860px; }
 
 @media (max-width: 899px) {
@@ -518,7 +519,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .sec .tbl td::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); white-space: nowrap; }
   .sec .tbl td:empty { display: none; }
   .sec .tbl.prec td { display: block; }
-  .doc dl.facts > div { grid-template-columns: 1fr; gap: 2px; }
 }
 
 /* the readout holds an entry's summary in a 424 px column: the rows stack, as on a phone. Its list is
@@ -566,10 +566,5 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .ltbl.obs td:nth-child(11)::before { content: "Peak brightness (mag)"; }
 }
 
-/* the method page's tables of lines and prices; a formula in the reference layer's notation */
-.doc .tbl.lines td { font: var(--t-prose); }
-.doc .tbl.lines th.num { width: 96px; }
-.tbl.narrow { max-width: 560px; }
-.doc .sec .tbl { margin-top: var(--s2); }
-.doc .v.f { font: var(--t-prose); }
+/* a formula in the reference layer's notation */
 .doc var { font-style: italic; }

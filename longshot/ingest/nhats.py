@@ -19,6 +19,10 @@ WINDOW_HORIZON = 2045            # JPL's window search runs to the end of this y
 POINTABLE = "pointable"
 SURVEY_ONLY = "survey-only"
 NO_WINDOW = f"none through {WINDOW_HORIZON}"
+# The list's selection: the NHATS API's default constraints (API version 1.3), which the snapshot was pulled
+# with (docs/research/catalogs.md, NHATS). The snapshot agrees: its largest Δv is 11.999 km/s and its longest
+# trip 450 d. Method's Data section prints these.
+CONSTRAINTS = {"dv_kms": 12, "duration_d": 450, "stay_d": 8, "launch": (2020, 2045)}
 
 
 def parse(path: Path | None = None) -> list[dict]:

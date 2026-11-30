@@ -178,7 +178,7 @@ dist/
   index.html              the field: the control strip, the chart or its table view, and the readout
   a/<key>.html            one page per reachable asteroid; the readout lifts its <section id="summary">
   list/observe.html       what to observe next, in rank order
-  method.html             data date, states, every threshold with its basis, sources, what the site does not claim
+  method.html             data and sample, legend, every criterion and threshold with its basis and provenance, sources, limitations
   data/                   field manifest, field file, keys file
   static/                 style.<hash>.css, app.<hash>.js, field.<hash>.js
   static/fonts/           b612-regular.woff2 (12,620 bytes) and OFL.txt, its licence; not hashed
@@ -202,7 +202,7 @@ dist/
 - Look and copy: `DESIGN.md` sections 4 and 5, and the instrument design (`docs/design.md`): white on black, greys only, B612 Regular for labels and numbers with a system-font fallback, the system serif for sentences, one weight, no subtitles, no explanatory text where a label and a value do the job.
 - Every page shows the data date in its header; under 900 px, where the header has no room for it, a footer line carries it.
 - The state marks are empty elements (`<i class="g g-measured">`) that `style.css` draws, so a page of thousands of rows carries a class name per mark. On `list/observe.html` the phone layout names each column by position in the stylesheet, not by an attribute on every cell.
-- `method.html` prints the method files for a visitor: their values, what each was chosen from, and their public prose (`caveat`, `not_used`, `basis` and the like, through `templates.public_text`, which drops any clause that only points into the project). It cites a constant only by its `cite` key; `source` is provenance for whoever maintains the method and is never printed. Observing windows are shown as dated facts, never "open now".
+- `method.html` prints the method files for a visitor as tables: their values, the range each was chosen from, its basis and its provenance (through `templates.public_text`, which drops any clause that only points into the project). The longer justifications (`caveat`, `not_used`) stay in the method files. It cites a constant only by its `cite` key; `source` is provenance for whoever maintains the method and is never printed. Observing windows are shown as dated facts, never "open now".
 - Every number on an entry names its source. Every threshold and fixed figure an entry prints links to where `method.html` gives its value, what it was chosen from and where it comes from.
 
 ## 7. Method v0.1

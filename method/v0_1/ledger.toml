@@ -17,7 +17,7 @@ status = "proposal"
 min_grade = "2-"
 min_grade_kind = "quoted"
 min_grade_source = "the lightcurve database's own rule, readme.pdf section 4.1.6: 'only those objects with a U code of 2- or greater'"
-min_grade_cite = "the Asteroid Lightcurve Database's own rule (readme, section 4.1.6)"
+min_grade_cite = "LCDB readme, section 4.1.6"
 # Two periods differ when the larger is more than this fraction above the smaller.
 tolerance = 0.20
 tolerance_kind = "judgement"
@@ -82,6 +82,7 @@ designation = "2010 NU71"
 prop = "diameter_m"
 value = 1126.0
 why = "The 1,126 m on file comes from a main-belt table (Masiero et al. 2011) and does not fit this asteroid's brightness."
+reason = "a main-belt thermal fit (Masiero et al. 2011), inconsistent with its absolute magnitude"   # Method's exceptions table
 kind = "quoted"
 source = "docs/research/verify-coverage.md, section on sizes and its summary table: '2010 NU71 mis-association: 1.126 km at H 22.7 in SBDB and SsODNet'"
 
@@ -90,6 +91,7 @@ designation = "2010 NU71"
 prop = "albedo"
 value = 0.042
 why = "The 0.042 reflectivity on file comes from the same mismatched fit."
+reason = "a main-belt thermal fit (Masiero et al. 2011), inconsistent with its absolute magnitude"   # Method's exceptions table
 kind = "quoted"
 source = "same fit as the diameter above (SsODNet gives Masiero+2011 for both): docs/research/verify-coverage.md"
 
@@ -100,6 +102,7 @@ source = "same fit as the diameter above (SsODNet gives Masiero+2011 for both): 
 designation = "2008 TC3"
 date = "2008-10-07"
 text = "Entered Earth's atmosphere on 2008-10-07, a day after its discovery. Searchers recovered about 10.5 kg of it as the Almahata Sitta meteorites."
+reason = "impacted Earth on 2008-10-07; recovered as the Almahata Sitta meteorites"   # Method's exceptions table
 kind = "quoted"
 cite = "Jenniskens et al. 2009, Nature 458, 485"
 source = "docs/research/ground-truth.md, table of asteroids seen before impact, row 1: impact 2008-10-07 02:45:40; 'Almahata Sitta: 47 stones / 3.95 kg in the first search, about 600 stones / 10.5 kg in all'; 'In NHATS'. Jenniskens et al. 2009, doi:10.1038/nature07920"

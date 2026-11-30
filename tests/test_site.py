@@ -416,10 +416,10 @@ class SiteTest(unittest.TestCase):
         self.assertNotIn("Typical", page)
 
     def test_method_counts_every_row_by_state(self):
-        """The coverage table moved from the front page to Method: one line per row, each adding up to every record."""
+        """Method's completeness table: one line per quantity, each adding up to every record."""
         (table,) = self.trees["method.html"].root.find("table", cls="counts")
         self.assertEqual([th.text() for th in table.find("thead")[0].find("th")],
-                         ["Row", "Measured", "Bound", "Estimated", "None"])
+                         ["Quantity", "Measured", "Bound", "Estimated", "None"])
         lines = table.find("tbody")[0].find("tr")
         # Δv and the orbit are JPL's for every asteroid, so they are not counted: the four rows whose state varies
         self.assertEqual([tr.find("th")[0].text() for tr in lines], [t.ROW_LABELS[r] for r in gen.COVERAGE_ROWS])
@@ -1214,8 +1214,9 @@ class SiteTest(unittest.TestCase):
 
     def test_method(self):
         root = self.trees["method.html"].root
-        text = root.find("main")[0].text()
-        self.assertIn(f"Version {sample.METHOD}", text)
+        (main,) = root.find("main")
+        text = main.text(gap=" ")
+        self.assertIn(f"Version {sample.METHOD}, provisional", text)
         for sid, s in sample.SOURCES.items():
             row = root.find("tr", id=f"src-{sid}")[0].text()
             self.assertIn(t.source_name(srcs(), sid), row)
@@ -1223,91 +1224,87 @@ class SiteTest(unittest.TestCase):
             self.assertIn(s.citation, row)
         for line in gen.NOT_CLAIMED:
             self.assertIn(line, text)
-        self.assertIn("A dollar figure is always a range", text)
-        self.assertNotIn("No water for a small reachable asteroid", text)
-        # the marks, with the words every page uses: the record layer's three states, and no "not checked"
-        (states,) = root.find("section", id="states")
-        marks, verdicts = states.find("table")
+        # the selection NHATS makes, stated as its constraints
+        self.assertIn("Δv ≤ 12 km/s; mission duration ≤ 450 d; stay ≥ 8 d; launch 2020–2045", text)
+        # the legend, with the words every page uses: the record layer's three states, and no "not checked"
+        (states,) = main.find("section", id="states")
+        marks, verdicts = states.find("table")[:2]
         self.assertEqual([tag.text() for tag in marks.find("span", cls="st")], ["Measured", "Bound", "Estimated"])
         self.assertNotIn("not checked", text.lower())
         self.assertEqual([tag.text() for tag in verdicts.find("span", cls="st")], ["Viable", "Estimated", "Not viable"])
-        # delta-v is spelled out once
+        # each plain word the site uses is mapped to its standard term, once
+        (terms,) = [tb for tb in states.find("table") if "On the site" in tb.text()]
+        said = {tr.find("th")[0].text(): tr.find("td")[0].text() for tr in terms.find("tbody")[0].find("tr")}
+        self.assertEqual(said["Reflectivity"], "Geometric albedo, pV")
+        self.assertEqual(said["Spin period"], "Rotation period")
         self.assertEqual(text.count("Delta-v (Δv)"), 1)
+        # a reference page: no sentence in the serif, no paragraph of notes, no plain word where a standard one exists
+        self.assertEqual(main.find("p", cls="note") + main.find("ul", cls="stm") + main.find("dl"), [])
+        for word in ("reflectivity", "spin period", "Marks", "chance", "random draws"):
+            self.assertNotIn(word, text.split("On the site")[0] + text.split("Delta-v (Δv)")[-1], word)
         for a in root.find("nav", cls="toc")[0].find("a"):
             self.assertEqual(len(root.find(id=a.attrs["href"][1:])), 1)
+        self.assertEqual([a.text() for a in main.find("nav", cls="toc")[0].find("a")], [b for _, b in gen.METHOD_TOC])
 
     def test_method_gives_every_threshold_and_where_it_comes_from(self):
-        """Every fixed figure an entry prints is on method.html with its source, read from method/v0_1."""
+        """Every fixed figure an entry prints is on method.html, read from method/v0_1, each with its provenance."""
         m = method.load()
         root = self.trees["method.html"].root
         (main,) = root.find("main")
         text = main.text(gap=" ")
         for mid in m.missions["order"]:
             for g in m.missions[mid]["gates"]:
-                (block,) = main.find("div", id=f"g-{mid}-{g['id']}")
-                said = block.text()
-                self.assertIn(t.condition(g["label"]), said)
-                self.assertIn(t.num(g["preset"]), said)
+                (row,) = main.find("tr", id=f"g-{mid}-{g['id']}")
+                said = row.text(gap=" ")
+                self.assertIn(gen._std(t.condition(g["label"])), said)
                 # the maintainer's provenance stays in the method file: a page cites only public sources
                 self.assertNotIn(gen._public(g["source"]), said)
-                self.assertIn(gen.KIND_WORDS.get(g["kind"], g["kind"]), said)    # "from the data", never "measured"
+                self.assertIn(gen.PROVENANCE.get(g["kind"], g["kind"]), said)    # "Derived", never "measured"
                 for alt in g.get("alternatives", []):
-                    self.assertIn(gen._public(alt["what"]), said)       # what only points into the project is left out
-                if g.get("caveat"):
-                    self.assertIn(gen._public(g["caveat"]), said)
-        self.assertIn("No source states a minimum diameter for working a surface", text)
-        # no path into the project, no file name, no brackets, kg/m³ written out
+                    self.assertIn(gen._std(gen._public(alt["what"])), row.text())   # what only points into the project is left out
+        # no path into the project, no file name, kg/m³ written out
         for word in ("docs/", "data/", "tools/", "AGENTS.md", ".toml", ".py", "kg/m3", "build/"):
             self.assertNotIn(word, text, word)
-        self.assertIn("top of that one design's range, not a limit", text)
-        for words in ("160 m", "the smallest touched is Dimorphos",
-                      "3.01 h", "1.82 h", "USGS Mineral Commodity Summaries 2026",
-                      "Horan et al. 2003", "Shepard et al. 2015", "7,500 kg/m³", observation("lightcurve")):
+        for words in ("160 m", "the smallest touched is Dimorphos", "3.01 h", "1.82 h",
+                      "USGS Mineral Commodity Summaries 2026", "Horan et al. 2003", "Shepard et al. 2015",
+                      "7,500 kg/m³", "900 kg/m³", "Rotation lightcurve"):
             self.assertIn(words, text)
         # the research's own citation grades are not printed
         self.assertNotRegex(text, r"et al\. \d{4}, P\b|, P abstract|, S\.")
-        # the sources of what has flown are named, not given as ids
-        flown = main.find("ul", cls="srcs")[0].text()
-        for word in ("Asteroid Redirect Mission", "Keck study, 2012", "Hayabusa2"):
-            self.assertIn(word, flown)
+        # every publication is cited once, under Sources: the precedents' pages named by publisher
+        (refs,) = main.find("ul", cls="refs")
+        for word in ("Asteroid Redirect Mission", "Keck study, 2012", "Hayabusa2", "Carry 2012"):
+            self.assertIn(word, refs.text())
+        self.assertEqual(len(main.find("ul", cls="refs")), 1)
         for rung in m.ladder["meta"]["order"]:
             self.assertEqual(len(main.find(id=f"rung-{rung}")), 1)
-        # each topic is a section of its own, named in the rail (docs/design.md section 7)
-        self.assertEqual([a.text() for a in main.find("nav", cls="toc")[0].find("a")], [b for _, b in gen.METHOD_TOC])
-        for anchor in ("missions", "m-surface", "m-capture", "difficulty", "flown", "value", "observe", "density"):
+        for anchor in ("missions", "m-surface", "m-capture", "m-rules", "difficulty", "flown", "value", "observe",
+                       "density", "completeness", "terms", "exceptions"):
             self.assertEqual(len(main.find(id=anchor)), 1, anchor)
         self.assertIn("https://pubs.usgs.gov/periodicals/mcs2026/mcs2026-platinum-group.pdf",
                       [a.attrs["href"] for a in main.find("a")])
-        gate = dict(m.missions["surface"]["gates"][1], cite="Michel 2018, ASIME")
-        said = parse(gen._gate("surface", gate)).root.text()
-        self.assertIn("Michel 2018, ASIME", said)
-        self.assertNotIn(gate["source"], said)
 
-    def test_method_lists_what_counts_as_measured(self):
-        """The ledger's thresholds live in method/v0_1/ledger.toml; the page prints each with its source."""
+    def test_method_lists_the_data_quality_criteria(self):
+        """The ledger's thresholds live in method/v0_1/ledger.toml; the page prints each with its provenance."""
         m = method.load()
         (main,) = self.trees["method.html"].root.find("main")
-        said = main.text(gap=" ")
         led = m.ledger
         self.assertEqual(len(main.find(id="ledger")), 1)
-        self.assertEqual(len(main.find("div", id="l-period-min_grade")), 1)
-        self.assertIn(led["period"]["min_grade_cite"], main.text())
+        (grade,) = main.find("tr", id="l-period-min_grade")
+        self.assertIn(led["period"]["min_grade_cite"], grade.text())
         self.assertNotIn(gen._public(led["period"]["min_grade_source"]), main.text())
-        self.assertIn(t.num(led["push"]["detection_sigma"]), main.find("div", id="l-push-detection_sigma")[0].text())
-        self.assertIn("Lowest grade counted", said)                         # a label for a visitor, not a key
+        self.assertIn(t.num(led["push"]["detection_sigma"]) + "σ", main.find("tr", id="l-push-detection_sigma")[0].text())
         self.assertNotIn(gen._public(led["push"]["source"]), main.text())          # provenance, not a citation
-        self.assertIn(t.cap(led["fixed_tables"]["reason"]), said)
-        for bad in led["known_bad"]:
-            self.assertIn(gen._public(bad["why"]), said)
-        made = dataclasses.replace(m, ledger={"radar": {"min_snr": 7.5, "kind": "judgement", "source": "a note", "cite": "Smith 2020"},
-                                              "gone": [{"designation": "2099 TC3", "text": "It hit.", "source": "a file"}]})
-        text = parse(gen._ledger(made)).root.text(gap=" ")
-        for words in ("Radar, min snr", "7.5", "judgement", "Smith 2020", "Gone: 2099 TC3", "It hit."):
-            self.assertIn(words, text)
-        for words in ("a note", "a file"):                                     # provenance is not printed
-            self.assertNotIn(words, text)
-        with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(gen._ledger(types.SimpleNamespace(path=d)), "")
+        # the exceptions: one line per asteroid, with what is set aside and why
+        (exc,) = main.find("table", cls="exc")
+        lines = {tr.find("th")[0].text(): tr.text(gap=" ") for tr in exc.find("tbody")[0].find("tr")}
+        self.assertEqual(set(lines), {b["designation"] for b in led["known_bad"]} | {g["designation"] for g in led["gone"]})
+        self.assertIn("diameter 1,126 m", lines["2010 NU71"])
+        self.assertIn("geometric albedo 0.042", lines["2010 NU71"])
+        self.assertIn("Fails every criterion", lines["2008 TC3"])
+        # the internals of fetching are not method: nothing on fixed or closed tables
+        self.assertNotIn("fixed table counts", main.text())
+        self.assertNotIn("Shown as", main.text())
 
 
 class StyleTest(unittest.TestCase):

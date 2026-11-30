@@ -126,6 +126,16 @@ So a mission name appears once, as the filter, and an asteroid's own mission sta
 - The legend is a key of three lines: the total; **Diameter**: Measured, Estimated from brightness, No brightness (not drawn); **Mission viability**: Viable, Estimated, Not viable.
 - A viable asteroid is **filled** in the chart, with the same filled rock beside Viable. Fill means viable and nothing else; the heavier line is gone.
 
+**Decided on 2026-11-29: Method in the field's standard terms, as tables** (Method review).
+
+> For now we just want it concise, accurate, and clean. No extraneous wording. For a methods page in particular we want to be using extremely precise, industry/field standard terminology. Nothing colloquial, nothing we invent (unless we're literally trying to coin something), nothing cute or euphemistic or indirect.
+
+Three choices, agreed ("yes to all three"):
+
+- **Type.** Method is tables in B612 at one size, sentences included; no serif on the page. This amends section 4's serif-for-sentences rule for Method only.
+- **Terms.** Method uses the standard terms (geometric albedo, rotation period, taxonomic class, non-gravitational parameters, probability, 90% interval, upper or lower limit, LCDB quality code U). Its Legend maps each plain word the rest of the site uses to its standard term. Renaming those words across the site is left to the science pass (Linear CAP-28).
+- **Cuts.** The narrative justifications behind each figure stay in the method files and `docs/method.md`; the page gives each figure, the range considered, its basis and its provenance (Literature, Derived, Adopted). Every publication is cited once, under Sources.
+
 **Decided on 2026-11-29: the Record page is off the site, on ice** (Linear CAP-33).
 
 > It's totally unclear what we're even trying to do with this, feels very half-baked. […] this feels almost like we should scrap it completely. Or at least put it on ice and remove it from the project for now, with a Linear issue providing a proper spec/outline of what we're actually trying to build?
