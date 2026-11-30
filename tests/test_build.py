@@ -239,7 +239,7 @@ class BuildCase(unittest.TestCase):
                         self.assertEqual(marks, [], where)
                     else:
                         self.assertEqual(marks[0].text(), t.STATE_WORDS[want["state"]], where)
-                    self.assertEqual(unchecked, want["unchecked"], where)
+                    self.assertEqual(unchecked, [], where)       # the site names no source it could not check (the data keeps them)
                     for label in want.get("absent", []):
                         self.assertEqual([l for l in lines if printed_as(l, row_name, label)], [], f"{where}: {label}")
                     for fact in want["facts"]:
@@ -289,15 +289,14 @@ class BuildCase(unittest.TestCase):
         surface = next(s for s in root.find("section", cls="row") if s.attrs["data-row"] == "surface")
         (unused,) = [tr for tr in surface.find("tr", cls="nu") if "computed" in tr.find("td", cls="q")[0].text()]
         self.assertIn("not used", unused.text(gap=" "))
-        # 2026 QQ8: unknown to SsODNet, so four rows are not checked: each is an estimate, and says which source
+        # 2026 QQ8: unknown to SsODNet, so four rows are not checked: each is an estimate, as any other, and the
+        # site says nothing of the source it could not read (and never that the value is not measured)
         rec, root = self.entry("2026 QQ8")
         for s in root.find("section", cls="row"):
             if s.attrs["data-row"] in ("size", "spin", "surface"):
                 self.assertEqual(s.find("div", cls="rh")[0].find("span", cls="st")[0].text(), "Estimated")
-                (line,) = s.find("p", cls="un")
-                self.assertTrue(line.text().startswith("Not checked: "), line.text())
-                self.assertIn("SsODNet, unknown there, ", line.text())
-                self.assertNotRegex(s.text(gap=" "), r"not measured|no measured")
+                self.assertEqual(s.find("p", cls="un"), [])
+                self.assertNotRegex(s.text(gap=" "), r"(?i)not checked|not measured|no measured")
         # 2010 CW266: no brightness, so no size, no rock, and no estimate of what is in it
         rec, root = self.entry("2010 CW266")
         (figure,) = root.find("figure", cls="rockfig")
@@ -326,16 +325,12 @@ class BuildCase(unittest.TestCase):
                 rows_seen += 1
                 held = rec["rows"][name]
                 self.assertEqual(state, held["state"], f"{path.name} {name}")
-                names_unchecked = 'class="un"' in body
-                self.assertEqual(names_unchecked, bool(held["unchecked"]), f"{path.name} {name}")
-                if names_unchecked:
+                # a source not checked is not shown: the row reads as the estimate it is, never as not measured
+                self.assertNotIn('class="un"', body, f"{path.name} {name}")
+                self.assertNotRegex(TAG_RE.sub(" ", body), r"(?i)not checked", f"{path.name} {name}")
+                if held["unchecked"]:
                     unchecked_rows += 1
-                    self.assertNotEqual(state, "prior", f"{path.name} {name}")
                     self.assertNotRegex(TAG_RE.sub(" ", body), r"not measured|no measured", f"{path.name} {name}")
-                    for source in held["unchecked"]:
-                        self.assertIn(f'href="#src-{source}"', body.split('class="un"')[1], f"{path.name} {name}")
-                if state == "unchecked":
-                    self.assertTrue(names_unchecked, f"{path.name} {name}")
             # the figure above the rows (caption and the drawing's label) and the sentences under them
             # (ladder, value, observation, missions) follow the same rule
             figure = FIGURE_RE.search(text).group(0)

@@ -48,8 +48,8 @@ const k = s => `<span class="k">${s}</span>`;                          // appara
 // that dot as the zoomed field draws it, pass a viable one's filled rock.
 const G = Object.fromEntries(Object.entries({ measured: 'measured', bound: 'limit', estimated: 'prior', estimatedz: 'priorz', viable: 'pass' })
   .map(([mark, c]) => [mark, `<i class="g g-${c}" aria-hidden="true"></i>`]));
-// The size row's two-bit state: 3 measured, 2 a bound, 1 not measured, 0 not checked. On the surface a bound is
-// measured (a source gives it) and both of the others are estimated: which source was not checked is on the entry.
+// The size row's two-bit state: 3 measured, 2 a bound, 1 estimated, 0 estimated with a source not checked. On the
+// surface a bound is measured (a source gives it) and both of the others are estimated; the site shows no more.
 const sizeState = r => cols.state[r] & 3;
 const measured = r => sizeState(r) >= 2;
 const glyphOf = r => G[!measured(r) ? 'estimated' : sizeState(r) === 3 ? 'measured' : 'bound'];

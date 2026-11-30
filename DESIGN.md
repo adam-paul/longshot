@@ -126,6 +126,12 @@ So a mission name appears once, as the filter, and an asteroid's own mission sta
 - The legend is a key of three lines: the total; **Diameter**: Measured, Estimated from brightness, No brightness (not drawn); **Mission viability**: Viable, Estimated, Not viable.
 - A viable asteroid is **filled** in the chart, with the same filled rock beside Viable. Fill means viable and nothing else; the heavier line is gone.
 
+**Decided on 2026-11-29: no "not checked" on the site** (Observe next review; Linear CAP-30).
+
+> I think we should simply remove it from everywhere. This is a very unconventional piece of data. Do you see many examples in the literature or elsewhere on the web where people say "here's the paper we didn't read" or "here's the data we didn't look at"?
+
+- A row a source could not be checked for shows as an estimate, as any other; no page names the source. This replaces the "not checked" state of section 3 and its dashed ring of section 4. What was fetched, from where and when, is to be kept as coverage and source metadata apart from the values (Linear CAP-30).
+
 **Decided on 2026-11-28: the readout's index** (Linear CAP-32).
 
 > the last thing on the Field page is the named asteroid sidebar. This feels static and unimportant. One way we could dramatically improve it -- have it filter alongside the chart itself, and then also list the non-named asteroids underneath in their own section.

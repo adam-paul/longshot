@@ -328,7 +328,7 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .facts .tag { color: var(--ink-2); white-space: nowrap; }        /* "not used": a label word, nothing else */
 .facts + .facts, .timeline + .facts { margin-top: var(--s2); }
 .srcline { font: var(--t-small); color: var(--ink-2); margin-top: var(--s1); }
-.un, .conflict { font: var(--t-label); margin-top: var(--s3); }
+.conflict { font: var(--t-label); margin-top: var(--s3); }
 .conflict .k { margin-right: var(--s2); }
 .tbl.sources tbody th { color: var(--ink); }        /* a source's name is content, linked or not */
 
@@ -390,20 +390,28 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .lhead { padding: var(--s6) 0 var(--s4); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s5); flex-wrap: wrap; }
 .lhead h1 { font: var(--t-title); }
 .lmeta { display: flex; gap: var(--s6); font: var(--t-label); flex-wrap: wrap; }
+/* Observe next: the count and each group's, each a link to its group; then the Diameter key, as the Field's legend */
+.olead, .okey { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); font: var(--t-label); color: var(--ink-2); }
+.olead { margin-bottom: var(--s2); }
+.olead .n { color: var(--ink); }
+.okey { margin-bottom: var(--s4); }
+.okey .lab { color: var(--ink); }
+.okey > span { display: inline-flex; align-items: center; }
 .lmeta dt { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
 .ltbl { width: 100%; font: var(--t-label); }
 .ltbl th, .ltbl td { padding: 7px var(--s2); text-align: left; vertical-align: baseline; white-space: nowrap; }
 .ltbl th:first-child, .ltbl td:first-child { padding-left: 0; }
-.ltbl thead th { color: var(--ink-2); vertical-align: bottom; border-bottom: 1px solid var(--edge); padding-bottom: var(--s2); position: sticky; top: 0; background: var(--ground); white-space: normal; }
+.ltbl thead th { color: var(--ink-2); vertical-align: bottom; border-bottom: 1px solid var(--edge); padding-bottom: var(--s2); position: sticky; top: 0; z-index: 1; background: var(--ground); white-space: normal; }   /* above the rows: the measured mark's glow puts it on a layer of its own */
 .ltbl .num { text-align: right; }
 .ltbl tbody tr > * { border-top: 1px solid var(--grid); }
 .ltbl tbody tr:hover > * { background: var(--grid); }
-.ltbl tr.tier th { padding-top: var(--s5); border-top: 0; font: var(--t-body); }
-.ltbl tr.tier th span { font: var(--t-label); margin-left: var(--s3); }
-.ltbl tr.tier:hover > * { background: none; }
+/* Observe next: a group's heading, then its own table, whose column headers stay while its rows scroll */
+.ogroup { scroll-margin-top: var(--s4); }
+.ogroup + .ogroup { margin-top: var(--s7); }
+h2.tier { font: var(--t-heading); margin-bottom: var(--s3); }
+h2.tier .n { font: inherit; }                                  /* "Observable (1,393)": the count in its brackets, as text */
 .ltbl .rank { color: var(--ink-2); }
 .ltbl .sz .g { margin-right: 6px; }
-.ltbl td.chk { white-space: normal; min-width: 18ch; }
 .ltbl td.tel { white-space: normal; min-width: 14ch; }
 .rgroup { margin-top: var(--s6); }
 .rgroup h2 { font: var(--t-heading); }
@@ -552,9 +560,7 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
   .ltbl thead { display: none; }
   .ltbl, .ltbl tbody { display: block; }
   .ltbl tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--grid); }
-  .ltbl tr.tier { display: block; border-top: 0; padding: var(--s5) 0 0; }
   .ltbl tr > * { border: 0 !important; padding: 0; white-space: normal; }
-  .ltbl tr.tier th { display: block; padding: 0; }
   .ltbl td[data-l] { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: var(--s3); text-align: right; }
   .ltbl td[data-l]::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); white-space: nowrap; text-align: left; }
   .ltbl td[data-l]:empty { display: none; }
@@ -578,14 +584,13 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
   .ltbl.obs td:nth-child(n+3):empty { display: none; }
   .ltbl.obs td:nth-child(3)::before { content: "Δv (km/s)"; }
   .ltbl.obs td:nth-child(4)::before { content: "Diameter (m)"; }
-  .ltbl.obs td:nth-child(5)::before { content: "Measure"; }
-  .ltbl.obs td:nth-child(6)::before { content: "Mission type"; }
+  .ltbl.obs td:nth-child(5)::before { content: "Mission type"; }
+  .ltbl.obs td:nth-child(6)::before { content: "Measure"; }
   .ltbl.obs td:nth-child(7)::before { content: "Condition"; }
   .ltbl.obs td:nth-child(8)::before { content: "Telescope"; }
   .ltbl.obs td:nth-child(9)::before { content: "Window opens"; }
   .ltbl.obs td:nth-child(10)::before { content: "Window closes"; }
   .ltbl.obs td:nth-child(11)::before { content: "Peak brightness (mag)"; }
-  .ltbl.obs td:nth-child(12)::before { content: "Not checked"; }
 }
 
 /* the method page's tables of lines and prices; a formula in the reference layer's notation */

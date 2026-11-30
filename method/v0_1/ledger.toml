@@ -59,7 +59,7 @@ source = "a geometric albedo above 1 needs a surface brighter than a perfect dif
 
 [fixed_tables]
 # A table that is not updated says nothing about an asteroid found after it was made.
-rule = "A fixed table counts as checked for an asteroid only if the asteroid was first observed by the table's edition date. Otherwise the site counts that source as not checked for it."
+rule = "A fixed table counts as checked for an asteroid only if the asteroid was first observed by the table's edition date. Otherwise that table holds nothing for the asteroid, and the row rests on the other sources or on the estimate."
 reason = "older than this asteroid"
 sources = ["pravec", "lcdb", "spitzer"]
 kind = "judgement"

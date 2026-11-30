@@ -61,8 +61,9 @@ _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _URL = re.compile(r"https?://\S+")
 
 # The kinds of window that group list/observe.html, in the order observe.ranked puts them.
-TIER_HEADS = {"pointable": "A telescope can point at it", "survey_only": "Only a survey could find it again",
-              "none": "No window through 2045"}
+# Observe next's three groups, in NHATS's own terms: a dated observing window; lost, so only a survey could recover it;
+# no window through 2045. Each heading carries its count, "Observable (1,393)".
+TIER_HEADS = {"pointable": "Observable", "survey_only": "Survey recovery only", "none": "No window through 2045"}
 
 NOT_CLAIMED = (
     "No single dollar value for an asteroid. A dollar figure is always a range, at dated list prices. It counts "
@@ -111,7 +112,7 @@ def coverage_state(r: dict, rid: str) -> str:
                 "surface": bool(row.get("prior")) or bool((r.get("summary") or {}).get("class"))}.get(rid, False)
     if not estimate:
         return "none"
-    return "unchecked" if state == "unchecked" else "prior"
+    return "prior"                                       # a source not checked: an estimate, as any other
 
 
 def _counts(recs: list) -> dict:
@@ -123,10 +124,9 @@ def _counts(recs: list) -> dict:
 
 
 # The coverage table on Method: the rows whose state varies (Δv and the orbit are measured for every asteroid), and
-# the record layer's states as columns, with not checked and nothing at all counted apart, so each line adds up.
+# the record layer's states as columns, with nothing at all counted apart, so each line adds up.
 COVERAGE_ROWS = ("size", "spin", "surface", "push")
-COVERAGE = {"measured": "Measured", "limit": "Bound", "prior": "Estimated", "unchecked": "Estimated, not checked",
-            "none": "None"}
+COVERAGE = {"measured": "Measured", "limit": "Bound", "prior": "Estimated", "none": "None"}
 
 
 def _observable(recs: list) -> list:
@@ -145,7 +145,7 @@ def legend(recs: list) -> str:
     """The legend before the field file loads, as app.js (legendHtml) writes it with All chosen in the chart: the
     total; Diameter, measured, estimated from brightness, or no brightness and so not drawn; then the Mission
     viability line, in place but unseen until a mission type is chosen (docs/design.md section 8). A bound is a
-    measurement, and a row not checked is an estimate (section 3)."""
+    measurement, and a row a source could not be checked for is an estimate (section 3)."""
     drawn = [r for r in recs if t.placed(r)]
     measured = sum(1 for r in drawn if plotted_measured(r))
     loose = len(recs) - len(drawn)
@@ -286,24 +286,46 @@ def size_cell(rec, sources) -> str:
     return f'<td class="num sz"><span>{mark}{t.esc(text)}</span></td>'
 
 
-OBSERVE_COLS = ("Rank", "Asteroid", "Δv (km/s)", "Diameter (m)", "Measure", "Mission type", "Condition", "Telescope",
-                "Window opens", "Window closes", "Peak brightness (mag)", "Not checked")
+OBSERVE_COLS = ("Rank", "Asteroid", "Δv (km/s)", "Diameter (m)", "Mission type", "Measure", "Condition", "Telescope",
+                "Window opens", "Window closes", "Peak brightness (mag)")
 MAG = '<abbr title="magnitude in visible light, as JPL predicts it: a lower number is brighter">mag</abbr>'
 
 
+def _short_scopes(tables) -> dict:
+    """{a telescope's wording in a record (observe.needs): its short form for the Telescope column}, from observe.toml."""
+    out = {}
+    for table in ((tables.observe.get("needs") or {}).get(k) or {} for k in ("lightcurve", "size")):
+        for tier in table.get("tiers", ()):
+            if tier.get("short"):
+                out[tier["label"]] = tier["short"]
+        if table.get("fainter_short"):
+            out[table["fainter"]] = table["fainter_short"]
+    return out
+
+
 def observe_page(recs, sources, assets, data_date, method, observations=None, tables=None) -> str:
+    """The asteroids an observation would most inform, in three groups by their observing window, ranked within each.
+    No sentence above the table: the group headings and the Rank column show the order; the Rank header's hover note
+    says it; a line of counts links to the groups; the Diameter key is the Field's."""
+    tables = tables or method_mod.load()
+    shorts = _short_scopes(tables)
+    window = tables.observe.get("window") or {}
+    notes = {"pointable": window.get("observable") or "",
+             "survey_only": t.cap(window.get("survey_only") or "").split(" (")[0],
+             "none": window.get("none_note") or ""}
     ranked = _observable(recs)
     tiers = {}
     for r in ranked:
         tiers[r["observe"].get("tier")] = tiers.get(r["observe"].get("tier"), 0) + 1
-    rows, tier = [], object()
+    # a group's name is defined where it is first met, in the line of links above the tables; its heading is plain
+    head_of = lambda tier, count_html: f'{TIER_HEADS[tier]} ({count_html})'
+    groups, rows, tier = [], [], object()                # one table per group: (tier, its rows)
     for i, r in enumerate(ranked, 1):
         o = r["observe"]
         if o.get("tier") != tier:
             tier = o.get("tier")
-            if tier in TIER_HEADS:
-                rows.append(f'<tr class="tier"><th colspan="{len(OBSERVE_COLS)}" scope="rowgroup">{TIER_HEADS[tier]}'
-                            f'<span>{t.count(tiers[tier])} asteroids</span></th></tr>')
+            rows = []
+            groups.append((tier, rows))
         measure, mission, cond = t.measure_and_condition(r)
         if not measure:         # no condition named: the observation's own name, and its text as the condition
             measure = t.obs_name(observations, o.get("best")) or o.get("label") or "none named"
@@ -314,8 +336,8 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
         peak = f'{w["peak_mag"]:.1f}' if t.is_num(w.get("peak_mag")) else ""
         dv = t.delta_v(r)
         name = f' <span class="nm">{t.esc(r["name"])}</span>' if r.get("name") else ""
-        check = ", ".join(t.esc(t.source_name(sources, s)) for s in o.get("unchecked") or [])
-        scope = t.esc(t.cap(o.get("needs") or ""))      # for a window no telescope can use, what it needs first
+        # the aperture the window's peak brightness needs, as the field writes it; with no window to point in, none
+        scope = "none listed" if o.get("tier") in ("survey_only", "none") else t.esc(shorts.get(o.get("needs"), t.cap(o.get("needs") or "")))
         if not start:                                   # no window: the state, not an empty cell
             start = end = "none listed"
             peak = peak or "none listed"
@@ -323,21 +345,40 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
         rows.append(
             f'<tr><td class="num rank">{i}</td><td class="ast"><a href="../a/{r["key"]}.html">{t.esc(r["designation"])}</a>{name}</td>'
             f'<td class="num">{f"{dv:.3f}" if dv is not None else ""}</td>{size_cell(r, sources)}'
-            f'<td>{t.esc(measure)}</td><td>{t.esc(mission)}</td><td>{t.esc(cond)}</td>'
+            f'<td>{t.esc(mission)}</td><td>{t.esc(measure)}</td><td>{t.esc(cond)}</td>'
             f'<td class="tel">{scope}</td><td class="num">{start}</td><td class="num">{end}</td>'
-            f'<td class="num">{peak}</td><td class="chk">{f"<span>{check}</span>" if check else ""}</td></tr>')
-    head = "<tr>" + "".join(f'<th scope="col"{NUM if c in NUM_COLS else ""}>{c.replace("(mag)", f"({MAG})")}</th>' for c in OBSERVE_COLS) + "</tr>"
-    table = (f'<table class="ltbl obs"><caption class="vh">Asteroids with an estimated viability, ranked by how much one '
-             f'observation would change it</caption><thead>{head}</thead><tbody>{"".join(rows)}</tbody></table>'
-             if rows else '<p class="none">No asteroid with an estimated viability has an observation ranked</p>')
-    order = ((tables or method_mod.load()).observe.get("rank") or {}).get("said")
+            f'<td class="num">{peak}</td></tr>')
+    order = (tables.observe.get("rank") or {}).get("hover") or ""
+    # a column's heading, with its hover note where it needs one
+    heads = {
+        "Rank": f'<dfn title="{t.esc(order)}">Rank</dfn>' if order else "Rank",
+        "Δv (km/s)": f'<abbr title="{t.esc(t.DV_TITLE)}">Δv</abbr> (km/s)',
+        "Telescope": '<dfn title="The aperture needed at the window\'s peak brightness. Space IR: a thermal-infrared space '
+                     'telescope, such as JWST or NEO Surveyor. Polarimeter: a 1–2 m telescope with a polarimeter, at '
+                     'several phase angles">Telescope</dfn>',
+        "Peak brightness (mag)": f"Peak brightness ({MAG})",
+    }
+    head = "<tr>" + "".join(f'<th scope="col"{NUM if c in NUM_COLS else ""}>{heads.get(c, c)}</th>' for c in OBSERVE_COLS) + "</tr>"
+    # each group: its heading, then its own table with its own column headers (sticky while its rows scroll)
+    def group(tier, rows):
+        heading = (f'<h2 class="tier">{head_of(tier, f"<span class=n>{t.count(tiers[tier])}</span>")}</h2>'
+                   if tier in TIER_HEADS else "")
+        caption = TIER_HEADS.get(tier, "Asteroids with an estimated viability")
+        return (f'<section class="ogroup"{f" id={chr(34)}g-{tier}{chr(34)}" if tier in TIER_HEADS else ""}>{heading}'
+                f'<table class="ltbl obs"><caption class="vh">{t.esc(caption)}, ranked</caption><thead>{head}</thead>'
+                f'<tbody>{"".join(rows)}</tbody></table></section>')
+    table = ("".join(group(k, rs) for k, rs in groups) if groups
+             else '<p class="none">No asteroid with an estimated viability has an observation ranked</p>')
+    # the count, then each group's, each a link to it: the page's contents in one line
+    groups = "".join(f'<span><a href="#g-{k}"{f" title={chr(34)}{t.esc(notes[k])}{chr(34)}" if notes.get(k) else ""}>{TIER_HEADS[k]}</a> '
+                     f'(<span class="n">{t.count(tiers[k])}</span>)</span>'
+                     for k in TIER_HEADS if tiers.get(k))
+    key = (f'<span class="lab">Diameter</span><span>{t.glyph("measured")}Measured</span>'
+           f'<span>{t.glyph("prior")}Estimated from brightness (90% range)</span>')
     body = (
-        '<main class="page wide"><div class="lhead"><h1>Observe next</h1><dl class="lmeta">'
-        f'<div><dt>Ranked</dt><dd>{t.count(len(ranked))} asteroids with an estimated viability</dd></div>'
-        + (f'<div><dt>Order</dt><dd>{t.esc(t.cap(order))}</dd></div>' if order else "")
-        + '</dl></div>'
-        f'<p class="cap">For each asteroid: what to measure, and the mission condition the result would settle. {t.esc(OBSERVE_DV)} '
-        'Diameter: the measured value, or the 90% range of the estimate.</p>'
+        '<main class="page wide"><div class="lhead"><h1>Observe next</h1></div>'
+        f'<p class="olead"><span class="tot"><span class="n">{t.count(len(ranked))}</span> asteroids</span>{groups}</p>'
+        f'<p class="okey">{key}</p>'
         f'{t.define(table)}</main>')
     return t.page(title=f"Observe next | {t.SITE}", body=body, kind="list", depth=1,
                   assets=assets, data_date=data_date, method=method, current="list/observe.html")
@@ -345,7 +386,6 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
 
 NUM = ' class="num"'
 NUM_COLS = {"Rank", "Δv (km/s)", "Diameter (m)", "Window opens", "Window closes", "Peak brightness (mag)"}
-OBSERVE_DV = "Delta-v (Δv): the total change of speed for the cheapest round trip."
 
 
 # ---------------------------------------------------------------- the record
@@ -933,8 +973,6 @@ MARKS = (
     ("limit", "A source gives only an upper or lower limit, written with ≤ or ≥. A dashed outline."),
     ("prior", "No source on file gives a value, so the site estimates one from the asteroid's brightness and from "
               "asteroids like it. A dot, at half brightness. Zoomed in 4× or more, a half-bright outline."),
-    ("unchecked", "A source that could hold a value was not queried, failed, or does not know the asteroid. The "
-                  "value shown is still an estimate. The asteroid's page names the source and the reason."),
 )
 VERDICTS = (
     ("pass", "Yes: measurements meet every condition. Filled in the chart."),
@@ -966,7 +1004,7 @@ def _prose_blocks(html: str) -> str:
 
 def method_page(recs, sources, assets, data_date, method, tables=None) -> str:
     tables = tables or method_mod.load()
-    marks = "".join(f'<tr><th scope="row">{t.state_tag(s, t.NOT_CHECKED if s == "unchecked" else None)}</th><td>{w}</td></tr>'
+    marks = "".join(f'<tr><th scope="row">{t.state_tag(s)}</th><td>{w}</td></tr>'
                     for s, w in MARKS)
     verdicts = "".join(f'<tr><th scope="row">{t.state_tag(s)}</th><td>{w}</td></tr>' for s, w in VERDICTS)
     toc = "".join(f'<li><a href="#{a}">{b}</a></li>' for a, b in METHOD_TOC)

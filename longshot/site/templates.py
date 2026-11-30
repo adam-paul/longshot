@@ -5,8 +5,8 @@ returns strings. Text from upstream is escaped at the point it is printed.
 
 The words and marks follow docs/design.md. Two states on the surface (the front page and an
 entry's summary): measured, an unbroken rock outline that glows; estimated, a dot. The entry's
-record layer adds the bound (a dashed outline) and "not checked: <source>", which is still an
-estimate. A mission type's viability is Yes or No (measured) or a chance (estimated, with the
+record layer adds the bound (a dashed outline). A source that could not be checked for an asteroid is
+not shown: its row is an estimate, as any other. A mission type's viability is Yes or No (measured) or a chance (estimated, with the
 estimate's dot in a table cell). The pipeline's own names (prior, unchecked, pass, fail, untested) stay in
 data attributes and are mapped to words here, at display.
 
@@ -53,8 +53,8 @@ def split_density(rw: dict) -> tuple[dict, dict | None]:
     block = {"state": "measured" if any(used(f) for f in dens) else "prior", "facts": dens,
              "note": DENSITY_NOTE if DENSITY_NOTE in note else None}
     return push, block
-# A row's state on the record layer (the entry below its summary, Method). Not checked is an estimate:
-# which source was not checked is said on its own line, beside it.
+# A row's state on the record layer (the entry below its summary, Method). A row a source could not be checked
+# for ("unchecked" in the data) is an estimate, and says nothing more: the site does not list what it did not read.
 STATE_WORDS = {
     "measured": "Measured", "limit": "Bound",
     "prior": "Estimated", "unchecked": "Estimated",
@@ -62,7 +62,6 @@ STATE_WORDS = {
 # The surface has two states only: a bound is a measurement, and not checked is an estimate.
 SURFACE_WORDS = {"measured": "Measured", "limit": "Measured", "prior": "Estimated", "unchecked": "Estimated"}
 STATE_GLYPH = {"measured": "measured", "limit": "limit", "prior": "prior", "unchecked": "prior"}
-NOT_CHECKED = "Not checked"
 # A mission type's viability as the legend counts it, and the value a viability or a condition takes: Yes and No
 # are measured; an estimated one is its chance (docs/design.md section 3).
 STATUS_WORDS = {"pass": "Viable", "untested": "Estimated", "fail": "Not viable"}
@@ -641,23 +640,16 @@ def _is_period(f: dict) -> bool:
             and f["value"] > 0 and f.get("unit") in TIME_S)
 
 
-def not_checked(row: dict, sources: dict) -> str:
-    """'SsODNet, Pravec': the sources a row was not checked against; '' when all were."""
-    return ", ".join(source_name(sources, s) for s in row.get("unchecked") or [])
-
-
 def shown_period(rec: dict, sources: dict) -> tuple[dict | None, str]:
     """(the period fact the page shows and turns the rock by, reason). The fact is the period the spin row
     rests on (its first used one), set only when the row is measured and its sources do not disagree, so the
-    entry turns at the rate the field turns at. Otherwise the reason says why not: and never "no spin period
-    on file" while a source for the row was not checked."""
+    entry turns at the rate the field turns at. Otherwise the reason says why not."""
     row = rec["rows"].get("spin", {})
     on_file = [f for f in row.get("facts", []) if _is_period(f)]
     periods = [f for f in on_file if used(f)]
     if row.get("state") != "measured" or not periods:
         if row.get("unchecked") or row.get("state") == "unchecked":
-            names = not_checked(row, sources)
-            return None, "spin period not checked" + (f": {names}" if names else "")
+            return None, "spin period estimated"            # a source not checked: never "none on file", which was not looked for
         return None, "no spin period good enough to use" if on_file else "no spin period on file"
     if row.get("conflicts"):
         return None, "sources disagree on the spin period"
@@ -762,8 +754,6 @@ def rock(rec: dict, sources: dict) -> str:
         return '<figure class="rockfig"><p class="none">No brightness on file, so no outline</p></figure>'
     srow = rec["rows"].get("size", {})
     state = size["state"]
-    if state == "prior" and srow.get("state") == "unchecked":
-        state = "unchecked"
     outer = size["hi"] or size["mid"]
     half = ROCK_BOX / 2
     px = (half - 10) / (outer / 2)          # as the field: an outline's longest radius is half the size
@@ -792,9 +782,7 @@ def rock(rec: dict, sources: dict) -> str:
         alt = f"{name}, {BOUND_SIGN.get(size['kind'], '')}{show(size['mid'], 3)} across"
     else:
         caption = f"Outlines: median estimate, and {ESTIMATE_RANGE}" if nested else "Outline: median estimate"
-        held = not_checked(srow, sources) if state == "unchecked" else ""
-        alt = f"{name}, diameter estimated, median {show(size['mid'])}" + (
-            f"; {NOT_CHECKED.lower()}: {held}" if held else "")
+        alt = f"{name}, diameter estimated, median {show(size['mid'])}"
     if period:
         pk, punit = scale_for("spin", "", "s", period)
         alt += f"; turns once in {with_unit(num(period * pk), punit)}, at its measured rate"
@@ -1151,11 +1139,8 @@ def row(row_id: str, rw: dict, summary: dict, sources: dict, implied: bool = Fal
     parts.append(prior(row_id, rw, summary, implied))
     note = rw.get("note")
     if rw.get("unchecked"):
-        # one line names every source not checked and says why; the note keeps what is not about them
-        whys, note = unchecked_reasons(rw)
-        names = "; ".join(source_link(sources, s) + (f", {esc(w)}" if w else "")
-                          for s, w in zip(rw["unchecked"], whys))
-        parts.append(f'<p class="un">{NOT_CHECKED}: {names}</p>')
+        # the ledger ends the note with a sentence per source it could not check: not shown, the rest of the note is
+        _, note = unchecked_reasons(rw)
     for c in rw.get("conflicts", []):
         parts.append(f'<p class="conflict"><span class="k">Sources disagree</span> {esc(c)}</p>')
     if note:
@@ -1399,8 +1384,6 @@ def observe(rec: dict, observations: dict | None = None, sources: dict | None = 
         lines.append((kind, esc(said)))
     elif o.get("needs"):
         lines.append(("Telescope", esc(cap(o["needs"]))))
-    if o.get("unchecked"):                      # the measurement may already exist there
-        lines.append((NOT_CHECKED, ", ".join(source_link(sources or {}, s) for s in o["unchecked"])))
     return '<dl class="kv">' + "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in lines) + "</dl>"
 
 
@@ -1449,9 +1432,6 @@ def missions(rec: dict) -> str:
             met = YES_NO.get(st) or (f'<span class="vc">{glyph("prior")}<span class="vh">estimated, </span>{esc(chance(g["p"]))}</span>'
                                      if is_num(g.get("p")) else "")
             basis = GATE_BASIS.get(g.get("basis"), esc(g.get("basis")))
-            row = rec["rows"].get(GATE_ROW.get(g.get("id"))) or {}
-            if g.get("basis") == "prior" and row.get("state") == "unchecked":
-                basis = f"estimated; a source {NOT_CHECKED.lower()}"     # its row names the source
             note = plain(g.get("text") or "")
             prose = bool(_ENDS_A_SENTENCE.search(note))         # a sentence is set as prose (docs/design.md section 5)
             text = f'<p class="gtext{" t" if prose else ""}">{esc(note)}</p>' if note else ""
@@ -1488,13 +1468,11 @@ def used_sources(rec: dict) -> list[str]:
     extra = set()
     for r in rec["rows"].values():
         extra.update(f.get("source") for f in r.get("facts", []) if f.get("source"))
-        extra.update(r.get("unchecked", []))
     return seen + sorted(extra - set(seen))
 
 
-def source_row(sid: str, sources: dict, unchecked: bool = False, cite: bool = True, here: bool = False) -> str:
-    """One source as a table row: name (with its citation on Method), edition, fetched, and on an entry whether it
-    was checked for this asteroid."""
+def source_row(sid: str, sources: dict, cite: bool = True) -> str:
+    """One source as a table row: name (with its citation on Method), edition, fetched."""
     s = sources.get(sid)
     if not s:
         return f'<tr id="src-{esc(sid)}"><th scope="row">{esc(sid)}</th><td colspan="3">Not in the source list</td></tr>'
@@ -1502,19 +1480,17 @@ def source_row(sid: str, sources: dict, unchecked: bool = False, cite: bool = Tr
     if s.get("url"):
         name = f'<a href="{esc(s["url"])}" rel="noopener">{name}</a>'
     citation = f'<p class="gtext">{esc(plain(public_text(s.get("citation"))))}</p>' if cite else ""
-    status = (f'<td data-l="This asteroid">{NOT_CHECKED if unchecked else "Checked"}</td>') if here else ""
     return (f'<tr id="src-{esc(sid)}"><th scope="row">{name}{citation}</th>'
             f'<td class="num" data-l="Edition">{date(s["edition"]) if s.get("edition") else ""}</td>'
-            f'<td class="num" data-l="Fetched">{fetched(s)}</td>{status}</tr>')
+            f'<td class="num" data-l="Fetched">{fetched(s)}</td></tr>')
 
 
-def sources_table(ids: list, sources: dict, unchecked=(), entry: bool = False) -> str:
-    """Every source with its citation (Method), or an entry's sources with whether each was checked for it; an
-    entry carries no citations: they are on Method."""
-    rows = "".join(source_row(sid, sources, sid in unchecked, cite=not entry, here=entry) for sid in ids)
-    here = '<th scope="col">This asteroid</th>' if entry else ""
+def sources_table(ids: list, sources: dict, entry: bool = False) -> str:
+    """Every source with its citation (Method), or the sources an entry's values come from; an entry carries no
+    citations: they are on Method."""
+    rows = "".join(source_row(sid, sources, cite=not entry) for sid in ids)
     return ('<table class="tbl sources"><thead><tr><th scope="col">Source</th><th scope="col" class="num">Edition</th>'
-            f'<th scope="col" class="num">Fetched</th>{here}</tr></thead>'
+            '<th scope="col" class="num">Fetched</th></tr></thead>'
             f'<tbody>{rows}</tbody></table>')
 
 
@@ -1761,7 +1737,6 @@ def entry(rec: dict, sources: dict, observations: dict | None = None, gates: dic
     # no observation ranked: the summary's one line says why, so the section would only repeat it
     heads = tuple((a, value_title(rec) if a == "value" else b) for a, b in TOC if a != "settle" or rec.get("observe"))
     toc = "".join(f'<li><a href="#{a}">{b}</a></li>' for a, b in heads)
-    unchecked = {s for r in rec["rows"].values() for s in r.get("unchecked") or []} - set(rec.get("sources") or [])
     return (
         f'<main id="entry" class="page entry" data-key="{esc(rec["key"])}">'
         f'<section id="summary" aria-label="Summary">'
@@ -1771,7 +1746,7 @@ def entry(rec: dict, sources: dict, observations: dict | None = None, gates: dic
         f'</section>'
         + define(_sections(toc, heads, [body for (a, _), body in zip(TOC, (
             rows, ladder(rec.get("ladder") or []), value(rec), observe(rec, observations, sources) if rec.get("observe") else "",
-            missions(rec), sources_table(used_sources(rec), sources, unchecked, entry=True))) if a != "settle" or rec.get("observe")]))
+            missions(rec), sources_table(used_sources(rec), sources, entry=True))) if a != "settle" or rec.get("observe")]))
         + '</main>'
     )
 

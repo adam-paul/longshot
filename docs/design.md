@@ -43,7 +43,7 @@ A technical term on the surface is a bug. A surface term whose meaning changes o
 | next observation | the one observation that would most change a viability, by its plain name: "Spin measurement", "Diameter measurement". The entry adds its technical name ("Rotation lightcurve") with a hover note | would settle most |
 | composition | the asteroid's class, in words: stony, carbon-rich, possibly metallic (class X: metal, enstatite or dark rock), basaltic, olivine-rich, dark and primitive, other. An estimate is the chance of each, "48% stony" | class letters, metal or rock, reflectivity |
 
-The front page shows two states only: **measured** and **estimated**. An estimate made because a source was not checked is still an estimate; which source was not checked is a detail on the entry page.
+The front page shows two states only: **measured** and **estimated**. A row a source could not be checked for is an estimate, as any other, on every page: the site never lists a source it did not read (that is coverage, kept apart from the values; Linear CAP-30). It never says "not measured" of such a row either.
 
 - A **bound** counts as measured on the surface: in the legend's counts and in the readout's state word. It keeps its own mark (a dashed outline) and its value is written with ≤ or ≥.
 - **No brightness on file** (no H, 6 asteroids) is neither state: nothing can be estimated. Such an asteroid is not drawn; the legend's Diameter line says "No brightness 6 (not drawn)" in the chart and "No brightness 6" in the table, where they are rows: the third state of the diameter, after measured and estimated from brightness, and the reason they have no height on the chart. Its summary values read "None" with "no brightness on file" and no state word. Its viability is No for both mission types; the legend still counts it under "No brightness", in every state, and never as not viable, so that count is the same with or without a mission type.
@@ -60,7 +60,6 @@ The front page shows two states only: **measured** and **estimated**. An estimat
 | Term | Means |
 |---|---|
 | bound | a source gives only an upper or lower limit, written with ≤ or ≥ |
-| not checked: *source* | a source that could hold a value was not queried or does not know the asteroid, with the reason |
 | condition | one test a mission applies (orbit good enough to find again; diameter; spin) |
 | met | a condition's value, under the column "Met": Yes (a measurement clears it), No (a measurement fails it), or the chance it is met with the estimated mark (it rests on an estimate). "Viability" is kept for the mission type as a whole |
 | decides | what a measurement or an observation does to a condition. "Settled" is kept for a prediction on Record, whose outcome is known |
@@ -125,7 +124,7 @@ Five roles. Nothing else.
 - **Powers of ten:** −4.6 × 10⁻¹⁴ au/d², a true minus and superscripts; never e-notation, a hyphen-minus or ^.
 - **One spelling each:** "orbit solution 118" (JPL's two lists write it both ways), "duration" for a trip's length, "diameter" for size everywhere, Yes and No capitalised, in a table cell as elsewhere.
 - **Dates:** ISO, 2026-11-24. A window is two dates. Nothing says "now" or "open".
-- **Missing values:** the state word, never a dash or a blank cell: "estimated", "not checked", "none listed", "None on file".
+- **Missing values:** the state word, never a dash or a blank cell: "estimated", "none listed", "None on file".
 - **In a table the unit is in the header** for value tables too: "Metal (kg)" or "Metal (t)" (t when the largest figure is 10,000 kg or more), "Water (t)", "At list price ($)", "Price ($/kg)". A column with nothing in it is left out.
 
 ## 7. Copy
@@ -138,8 +137,9 @@ Five roles. Nothing else.
   - No phrasal verbs.
   - Plain words before technical ones; a technical term defined at first use.
   - No references to project files, scripts or internal ids on a page. A source is cited by its public name and link; a link is named by its publisher ("NASA", "The Planetary Society"), never by a bare host or an API address. A value from a published paper is cited to the paper ("Sharkey et al. 2026"), and its source is "Published papers". On Method a constant is cited by its method file's `cite`; its `source` is provenance for maintainers and is never printed. A constant's kind is tagged "from the data", "quoted" or "judgement": never "measured", which is a state.
-- **Captions:** one small grey line where a table mixes kinds of value and its header cannot say so (Observe next: diameter is the measured value or the 90% range). A family of predictions that differ only by band is one grid with its statement said once (Record: class, spin and diameter by brightness).
-- **Method's coverage table** is the one place the record layer's states are counted: rows Diameter, Spin, Composition and Sunlight push (Δv and the orbit are full for every asteroid), columns Measured, Bound, Estimated, "Estimated, not checked" and None (no value counts and nothing is estimated: sunlight push, and the asteroids with no brightness), so each line adds up to every asteroid.
+- **Captions:** where a table mixes kinds of value and its header cannot say so, a key line in the Field legend's form, not a sentence (Observe next: "Diameter ⬠ Measured • Estimated from brightness (90% range)"). A table's order is shown by its groups and its Rank column, with the rule as the Rank header's hover note, never as a sentence above it. A family of predictions that differ only by band is one grid with its statement said once (Record: class, spin and diameter by brightness).
+- **Observe next.** Above the table, one line: the count, then each group as a link with its count, "2,102 asteroids Observable (1,393) Survey recovery only (136) No window through 2045 (573)"; then the Diameter key. The groups are named in NHATS's terms, "Name (count)", with a hover note where the name needs one. The Telescope column gives the aperture the window's peak brightness needs, as the near-Earth-asteroid literature writes it under a column header: "<1 m", "2 m", "4 m", ">4 m"; a size measurement is named by its method, "Space IR", "Polarimeter or space IR". In a group with no window to point in, the cell says "none listed".
+- **Method's coverage table** is the one place the record layer's states are counted: rows Diameter, Spin, Composition and Sunlight push (Δv and the orbit are full for every asteroid), columns Measured, Bound, Estimated and None (no value counts and nothing is estimated: sunlight push, and the asteroids with no brightness), so each line adds up to every asteroid.
 - **Method's structure:** each topic is an h2 the rail lists: Data, Marks, Ranges and chances, Coverage, Missions, What counts as measured, Difficulty, What has flown, Metal and water, Best next observation, Not claimed, Sources. A table of figures (prices, the price cap, the difficulty lines) has a header row naming its columns. The analyses behind a material's figures are in the papers its source list cites, not on the page.
 - **Headings:** sentence case, a noun phrase, no full stop. Never a full sentence acting as a header.
 

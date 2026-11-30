@@ -419,7 +419,7 @@ class SiteTest(unittest.TestCase):
         """The coverage table moved from the front page to Method: one line per row, each adding up to every record."""
         (table,) = self.trees["method.html"].root.find("table", cls="counts")
         self.assertEqual([th.text() for th in table.find("thead")[0].find("th")],
-                         ["Row", "Measured", "Bound", "Estimated", "Estimated, not checked", "None"])
+                         ["Row", "Measured", "Bound", "Estimated", "None"])
         lines = table.find("tbody")[0].find("tr")
         # Δv and the orbit are JPL's for every asteroid, so they are not counted: the four rows whose state varies
         self.assertEqual([tr.find("th")[0].text() for tr in lines], [t.ROW_LABELS[r] for r in gen.COVERAGE_ROWS])
@@ -430,7 +430,7 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(sum(cells), len(sample.RECORDS))
             # a row counted as estimated has an estimate: sunlight push never does
             if row_id == "push":
-                self.assertEqual(cells[2] + cells[3], 0)
+                self.assertEqual(cells[2], 0)                    # the Estimated column
 
     # ---- entries
 
@@ -599,12 +599,10 @@ class SiteTest(unittest.TestCase):
                 text = n.text()
                 self.assertIsNone(RETIRED.search(text), (r.key, row_id))
                 self.assertNotIn("Nothing on file", text, (r.key, row_id))
-                self.assertIn("Not checked: ", text, (r.key, row_id))
+                self.assertNotIn("not checked", text.lower(), (r.key, row_id))     # the site does not list what it did not read
                 tags = n.find("div", cls="rh")[0].find("span", cls="st")
                 # an estimate where there is one; sunlight push has none, so it claims no state at all
                 self.assertEqual([x.text() for x in tags], [] if row_id == "push" else ["Estimated"], (r.key, row_id))
-                for sid in r.rows[row_id].unchecked:
-                    self.assertIn(sample.SOURCES[sid].name, text, (r.key, row_id))
             # the summary is the surface: an unchecked row is an estimate, with the estimate's mark, as is the mass
             # that rests on it. The source not checked is the entry's to name, below.
             s = self.summary(r.key)
@@ -640,8 +638,8 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(bool(fig.find("polygon", cls="halo")), r.rows["size"].state == "measured", r.key)
 
     def test_the_figure_never_says_not_measured_of_an_unchecked_row(self):
-        """The rock heads the summary. What it gives a screen reader follows the same rule as a row:
-        not checked is said, with the source, and never as not measured."""
+        """The rock heads the summary. What it gives a screen reader follows the same rule as a row: an estimate,
+        never "not measured", and no word of the source that could not be checked."""
         seen = 0
         for r in sample.RECORDS:
             (figure,) = self.entry(r.key).find("figure")
@@ -651,17 +649,16 @@ class SiteTest(unittest.TestCase):
             for row_id, ids in unchecked.items():
                 seen += 1
                 self.assertIsNone(SAYS_NOT_MEASURED[row_id].search(said), (r.key, said))
-                names = ", ".join(sample.SOURCES[s].name for s in ids)
                 said_here = figure.find("svg")[0].attrs["aria-label"]
+                self.assertNotIn("not checked", said_here, r.key)
                 if row_id == "size":
                     self.assertIn(f"diameter estimated, median", said_here, r.key)
-                    self.assertIn(f"; not checked: {names}", said_here, r.key)
                 else:
-                    self.assertIn(f"spin period not checked: {names}", said_here, r.key)
+                    self.assertIn("spin period estimated", said_here, r.key)
             if "size" in unchecked:
                 # an estimate's line: the same half-bright outline as any estimate, never dashed like a bound
-                self.assertIn("s-unchecked", figure.classes)
-                self.assertEqual(len(figure.find("polygon", cls="s-unchecked")), 1)
+                self.assertIn("s-prior", figure.classes)
+                self.assertEqual(len(figure.find("polygon", cls="s-prior")), 1)
         self.assertGreaterEqual(seen, 3)
         # a row that was checked and holds nothing still says so
         self.assertIn("diameter estimated", self.entry("s0000001").find("svg")[0].attrs["aria-label"])
@@ -670,29 +667,21 @@ class SiteTest(unittest.TestCase):
         self.assertIsNotNone(SAYS_NOT_MEASURED["spin"].search("not turning: no spin period on file"))
         self.assertIsNotNone(SAYS_NOT_MEASURED["size"].search("2099 QQ8, size not measured, typical outline"))
 
-    def test_an_unchecked_source_is_named_once_with_its_reason(self):
+    def test_an_unchecked_source_is_not_shown(self):
+        """The site does not list what it did not read: a row a source could not be checked for shows no line about
+        it, and the ledger's sentences about that source are left out of the row's note, which keeps the rest."""
         rows = self.rows("s0000009")
-        line = lambda row_id: rows[row_id].find("p", cls="un")[0].text()
-        self.assertEqual(line("size"), "Not checked: SsODNet, unknown there, 2026-11-21")       # the record layer's term
-        self.assertEqual(line("spin"), "Not checked: SsODNet, no card fetched; Ondřejov photometry table, older than this asteroid")
-        self.assertEqual(line("surface"), "Not checked: SsODNet, request failed 2026-11-25, timed out")
         for row_id in ("size", "spin", "surface"):
-            self.assertEqual(rows[row_id].find("p", cls="note"), [], row_id)       # nothing left to say twice
-            self.assertEqual(rows[row_id].text().count("SsODNet"), 1, row_id)
-        # the note keeps what is not about the source
+            self.assertEqual(rows[row_id].find("p", cls="un"), [], row_id)
+            self.assertEqual(rows[row_id].find("p", cls="note"), [], row_id)       # only the unchecked sentences were there
+            self.assertNotIn("SsODNet", rows[row_id].text(), row_id)
         push = rows["push"]
         self.assertEqual(push.find("p", cls="note")[0].text(),
                          "JPL's bulk values are rounded to two figures and carry no force law.")
-        self.assertEqual(push.find("p", cls="un")[0].text(), "Not checked: SsODNet, unknown there, 2026-11-21")
-        # one <p class="un"> a row, every source linked inside it, and no mark: line style means a bound
         for r in sample.RECORDS:
             for row_id, n in self.rows(r.key).items():
-                held = r.rows[row_id].unchecked
-                self.assertEqual(len(n.find("p", cls="un")), 1 if held else 0, (r.key, row_id))
-                if held:
-                    un = n.find("p", cls="un")[0]
-                    self.assertEqual([a.attrs["href"] for a in un.find("a")], [f"#src-{s}" for s in held])
-                    self.assertEqual(un.find("i"), [])
+                self.assertEqual(n.find("p", cls="un"), [], (r.key, row_id))
+                self.assertNotIn("not checked", n.text().lower(), (r.key, row_id))
 
     def test_unchecked_reasons(self):
         row = {"unchecked": ["ssodnet"], "note": "No fitted value reaches 3 sigma. No SsODNet card has been fetched."}
@@ -833,7 +822,7 @@ class SiteTest(unittest.TestCase):
         # no usable period, no animation: graded too low, sources disagree, held back, only a bound, not checked
         for key, why in (("s0000002", "no spin period good enough to use"), ("s0000003", "sources disagree on the spin period"),
                          ("s0000008", "no spin period on file"),
-                         ("s0000009", "spin period not checked: SsODNet, Ondřejov photometry table")):
+                         ("s0000009", "spin period estimated")):
             fig = self.entry(key).find("figure")[0]
             self.assertEqual(fig.find("g", cls="turn"), [], key)
             self.assertIn(f"not turning: {why}", fig.find("svg")[0].attrs["aria-label"], key)
@@ -1057,9 +1046,9 @@ class SiteTest(unittest.TestCase):
         # measured, then 0 of 2,000 and 10 of 2,000: a chance carries the estimated mark, and says so to a screen reader
         self.assertEqual([td.text() for td in cells], ["Yes", "estimated, <1%", "estimated, 1%"])
         self.assertEqual([len(td.find("i", cls="g-prior")) for td in cells], [0, 1, 1])
-        # a condition resting on a row not checked says so, on the entry
+        # a condition resting on a row a source could not be checked for is estimated, as any other
         basis = [td.text() for td in i.find("div", cls="mission")[0].find("td") if td.attrs.get("data-l") == "Basis"]
-        self.assertEqual(basis, ["measured", "estimated; a source not checked", "estimated; a source not checked"])
+        self.assertEqual(basis, ["measured", "estimated", "estimated"])
         for r in sample.RECORDS:
             main = self.entry(r.key)
             said = [td.text() for td in main.find("td", cls="num") if td.parent.parent.parent.tag == "table"
@@ -1104,18 +1093,15 @@ class SiteTest(unittest.TestCase):
         self.assertEqual([th.text() for th in block.find("th") if th.attrs.get("scope") == "row"], ["Still exists"] * 2)
         self.assertNotIn("It hit.", block.text())
 
-    def test_an_observation_says_which_source_was_not_checked(self):
+    def test_an_observation_names_no_source_it_did_not_read(self):
         rec = dataclasses.asdict(sample.RECORDS[0])
         rec["observe"]["unchecked"] = ["ssodnet"]
         block = parse(t.observe(rec, {"size": "Size or reflectivity measurement"}, srcs())).root
-        pairs = dict(zip([dt.text() for dt in block.find("dt")], block.find("dd")))
-        self.assertEqual(pairs["Not checked"].text(), "SsODNet")
-        self.assertEqual(pairs["Not checked"].find("a")[0].attrs["href"], "#src-ssodnet")
-        self.assertEqual(pairs["Not checked"].find("i"), [])
-        rec["observe"]["unchecked"] = ["lcdb"]
+        self.assertNotIn("Not checked", [dt.text() for dt in block.find("dt")])
         page = parse(gen.observe_page([rec], srcs(), sample.ASSETS, sample.DATA_DATE, sample.METHOD,
                                       {"size": "Size or reflectivity measurement"})).root
-        self.assertEqual(page.find("td", cls="chk")[0].text(), sample.SOURCES["lcdb"].name)
+        self.assertEqual(page.find("td", cls="chk"), [])
+        self.assertNotIn("not checked", page.text().lower())
 
     def test_entry_size(self):
         sizes = {r.designation: len(self.pages[f"a/{r.key}.html"].encode()) for r in sample.RECORDS}
@@ -1155,13 +1141,34 @@ class SiteTest(unittest.TestCase):
         # the list is in the method's order and has no script: its headings are plain
         self.assertEqual(root.find("thead")[0].find("button"), [])
         self.assertEqual(root.find("script"), [])
-        self.assertIn("4 asteroids with an estimated viability", root.find("dl", cls="lmeta")[0].text())
+        # no sentence above the table: the count and each group's, each a link to its group; the Field's Diameter key
+        lead = root.find("p", cls="olead")[0]
+        self.assertTrue(" ".join(lead.text(gap=" ").split()).startswith("4 asteroids"), lead.text(gap=" "))
+        self.assertTrue(all(a.attrs["href"].startswith("#g-") for a in lead.find("a")))
+        self.assertEqual(root.find("dl", cls="lmeta"), [])
+        self.assertIn("Estimated from brightness (90% range)", root.find("p", cls="okey")[0].text())
+        # the order is the Rank header's hover note, not a sentence on the page
+        self.assertTrue(root.find("thead")[0].find("dfn")[0].attrs.get("title", "").startswith("The groups in order"))
         # a window kind heads its rows, with its count
         recs = [dataclasses.replace(r, observe=dict(r.observe, tier="pointable")) if r.observe else r for r in sample.RECORDS]
         page = parse(gen.observe_page([dataclasses.asdict(r) for r in recs], srcs(), sample.ASSETS, sample.DATA_DATE,
                                       sample.METHOD)).root
-        (tier,) = [tr for tr in page.find("tr") if "tier" in tr.classes]
-        self.assertEqual(tier.text(gap=" "), f"{gen.TIER_HEADS['pointable']} 4 asteroids")
+        # each group is its own table, its heading above its column headers
+        (tier,) = page.find("h2", cls="tier")
+        self.assertEqual("".join(tier.text(gap=" ").split()), "Observable(4)")
+        (group,) = page.find("section", cls="ogroup")
+        self.assertEqual(group.attrs["id"], "g-pointable")
+        self.assertEqual([k.tag for k in group.kids if not isinstance(k, str)], ["h2", "table"])
+        # a group's name is defined where it is first met, the link above the tables, not again on its heading
+        (link,) = page.find("p", cls="olead")[0].find("a")
+        self.assertTrue(link.attrs.get("title", "").startswith("JPL lists a window"), link.attrs)
+        self.assertEqual(tier.find("dfn"), [])
+        # in a group with no window to point in, no telescope: the state, not the group heading again
+        lost = [dataclasses.replace(r, observe=dict(r.observe, tier="none")) if r.observe else r for r in sample.RECORDS]
+        page = parse(gen.observe_page([dataclasses.asdict(r) for r in lost], srcs(), sample.ASSETS, sample.DATA_DATE,
+                                      sample.METHOD)).root
+        tel = [td.text() for td in page.find("td", cls="tel")]
+        self.assertEqual(set(tel), {"none listed"})
 
     def test_lists_print_the_entrys_diameter(self):
         """A list prints the diameter the entry shows, from whichever source, after its state mark."""
@@ -1295,11 +1302,11 @@ class SiteTest(unittest.TestCase):
             self.assertIn(line, text)
         self.assertIn("A dollar figure is always a range", text)
         self.assertNotIn("No water for a small reachable asteroid", text)
-        # the marks, with the words every page uses: the record layer's three states, then not checked
+        # the marks, with the words every page uses: the record layer's three states, and no "not checked"
         (states,) = root.find("section", id="states")
         marks, verdicts = states.find("table")
-        self.assertEqual([tag.text() for tag in marks.find("span", cls="st")], ["Measured", "Bound", "Estimated", "Not checked"])
-        self.assertIn("The value shown is still an estimate.", marks.text())
+        self.assertEqual([tag.text() for tag in marks.find("span", cls="st")], ["Measured", "Bound", "Estimated"])
+        self.assertNotIn("not checked", text.lower())
         self.assertEqual([tag.text() for tag in verdicts.find("span", cls="st")], ["Viable", "Estimated", "Not viable"])
         # delta-v is spelled out once
         self.assertEqual(text.count("Delta-v (Δv)"), 1)

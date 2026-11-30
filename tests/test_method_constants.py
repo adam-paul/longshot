@@ -461,6 +461,7 @@ class Observe(unittest.TestCase):
     def test_needs_labels(self):
         t = self.o["needs"]["lightcurve"]["tiers"]
         self.assertEqual([x["label"] for x in t], ["small telescope", "2 m class telescope", "4 m class telescope"])
+        self.assertEqual([x["short"] for x in t], ["<1 m", "2 m", "4 m"])      # the Telescope column, as the literature writes it
         self.assertEqual([x["max_mag"] for x in t], [18.0, 20.0, 22.0])
         self.assertTrue(self.o["needs"]["lightcurve"]["fainter"])
         self.assertTrue(self.o["needs"]["size"]["fainter"])
