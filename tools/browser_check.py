@@ -1149,7 +1149,7 @@ def run(args):
     home_text = browser.js(WORDS)
     checks["the front page shows its data date"] = manifest["data_date"] in home_text
     others = [p for p in ([f"a/{keys[entries[0]][0]}.html"] if entries else []) + [f"a/{loose[0][0]}.html"] * bool(loose)
-              + ["list/observe.html", "record.html", "method.html"] if (site / p).exists()]
+              + ["list/observe.html", "method.html"] if (site / p).exists()]
     for page in others:
         browser.send("Page.navigate", {"url": base + page})
         browser.until("document.readyState === 'complete'", 20)

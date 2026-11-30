@@ -91,7 +91,7 @@ Reference, not a target (he said "a bit" and "better designed"). The claudestron
 - **The instrument design**: the field as a framed figure with labelled axes and a legend, one control strip above it, a readout beside it, every value a label with an aligned number. Specified in `docs/design.md`.
 - **Type**: B612 Regular, one self-hosted file (12,620 bytes, SIL OFL, licence beside it), for labels and numbers, with a system-font fallback; the system serif for the site's sentences. One weight.
 - **The glow**: a faint glow on measured outlines only, drawn in the field's shader in the same draw, no blur pass.
-- **Navigation**: Field, Observe next, Record, Method. The two missions are a filter on the field (chart and table alike), not pages or links.
+- **Navigation**: Field, Observe next, Method (Record taken off on 2026-11-29, below). The two missions are a filter on the field (chart and table alike), not pages or links.
 
 > surface work/whole-body capture buttons/links exist in three separate places. Why?
 
@@ -125,6 +125,12 @@ So a mission name appears once, as the filter, and an asteroid's own mission sta
 
 - The legend is a key of three lines: the total; **Diameter**: Measured, Estimated from brightness, No brightness (not drawn); **Mission viability**: Viable, Estimated, Not viable.
 - A viable asteroid is **filled** in the chart, with the same filled rock beside Viable. Fill means viable and nothing else; the heavier line is gone.
+
+**Decided on 2026-11-29: the Record page is off the site, on ice** (Linear CAP-33).
+
+> It's totally unclear what we're even trying to do with this, feels very half-baked. […] this feels almost like we should scrap it completely. Or at least put it on ice and remove it from the project for now, with a Linear issue providing a proper spec/outline of what we're actually trying to build?
+
+- The page promised predictions frozen before the data that settles them, and nothing could freeze, store, settle or score one. The idea stands (section 3, "A record"); CAP-33 is its spec. Its code was deleted, not kept: the spec asks for a different shape, and git holds the old one.
 
 **Decided on 2026-11-29: no "not checked" on the site** (Observe next review; Linear CAP-30).
 
@@ -235,7 +241,7 @@ In:
 - Elimination for two mission types: surface work on a larger body, and capture of a whole small one.
 - The untested objects ranked by what one observation would settle, with when each can next be pointed at.
 - The price tag and the difficulty ladder, as far as section 7's open question allows.
-- A record with the predictions it will hold and when each can be settled.
+- ~~A record with the predictions it will hold and when each can be settled.~~ On ice since 2026-11-29 (Linear CAP-33).
 - The asteroid figure on each entry and the field of all of them.
 
 Out, and on the roadmap as what a grant could expand or improve (`docs/plan.md`, section 3.5):

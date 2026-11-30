@@ -111,7 +111,7 @@ def first_screen(dist_dir: Path, assets: dict, manifest: dict) -> list[tuple[str
 
 def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None) -> dict:
     """Run the whole pipeline. Returns the counts it prints; `out` is where they are printed (None: nowhere)."""
-    from longshot import contract, export, ledger, model, predictions, sources
+    from longshot import contract, export, ledger, model, sources
     from longshot.site import gen
 
     def say(text: str = "") -> None:
@@ -144,8 +144,6 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
 
     exported = export.write(records, build_dir, dist_dir)
     manifest = json.loads((dist_dir / exported["field_manifest"]).read_text(encoding="utf-8"))
-    preds = predictions.predictions(records)
-    contract.check_predictions(preds)
     assets = write_static(dist_dir)
     assets["field_manifest"] = exported["field_manifest"]
     # The front page asks for these one after another; named in its head, they load side by side. The keys
@@ -154,7 +152,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
                          (exported["field"], "fetch")]
     # the front page's readout before anything is selected: the named asteroids and one typical unmeasured one
     assets["readout"] = export.readout(records)
-    pages = gen.write_site(records, sources.load(), dist_dir, assets, preds)
+    pages = gen.write_site(records, sources.load(), dist_dir, assets)
     entries = [p for p in pages if p.parent.name == "a"]
     if len(entries) != len(records):
         raise BuildError(f"{len(records)} asteroids but {len(entries)} entry pages")
@@ -170,7 +168,6 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
         "rows": counts,
         "missions": manifest["counts"]["missions"],
         "observe": manifest["counts"]["observe"],
-        "predictions": len(preds),
         "readout": assets["readout"],
         "pages": sum(1 for p in pages if p.suffix == ".html"),
         "entry_pages": len(entries),
@@ -193,7 +190,6 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
         say(f"{name:<10} {c['pass']:,} pass, {c['untested']:,} untested, {c['fail']:,} fail")
     say(f"observe    {report['observe']:,} ranked")
     say(f"readout    {len(assets['readout']['named']):,} named")
-    say(f"record     {report['predictions']:,} predictions")
     say(f"pages      {report['pages']:,} written ({report['entry_pages']:,} entries, "
         f"{report['entry_bytes']:,} bytes of entries)")
     f = report["field"]

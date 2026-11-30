@@ -1,6 +1,6 @@
 """Records -> every HTML page of the site. Standard library only, no clock, no network.
 
-    write_site(records, sources, out_dir, assets, predictions=None) -> [paths written]
+    write_site(records, sources, out_dir, assets) -> [paths written]
 
 records      ObjectRecord (or the same as plain dicts), one per reachable asteroid
 sources      {id: Source} (or plain dicts)
@@ -8,7 +8,6 @@ assets       site-root-relative URLs: {"style", "app", "field_manifest"}, and op
              B612 file; by default static/fonts/b612-regular.woff2, which this module copies there)
              and "preload", [(url, "module" | "fetch")]: files the front page will ask for, named in
              its head so they load side by side
-predictions  the site's own frozen predictions, see PREDICTION_FIELDS
 tables       the method files (longshot.method.Method); read from method/v0_1 when not given
 
 The generator computes no probability. It counts, sorts and formats. The order of
@@ -16,7 +15,8 @@ list/observe.html has its home elsewhere and is taken from there (observe.ranked
 Every source is cited once, on method.html; an entry names the source beside each value.
 
 Pages: index.html (the field, with the named asteroids and the counts for readers without
-scripts), a/<key>.html, list/observe.html, record.html, method.html. The two missions are a
+scripts), a/<key>.html, list/observe.html, method.html. (The record of the site's own predictions is on
+ice: Linear CAP-33.) The two missions are a
 filter on the field and its table view, not pages.
 """
 from __future__ import annotations
@@ -39,20 +39,6 @@ from longshot.types import Fact, ObjectRecord, Row
 
 from . import templates as t
 
-PREDICTION_FIELDS = (
-    "id",           # str: stable id, printed
-    "statement",    # str: the prediction as one sentence
-    "p",            # float | None: the probability held, 0..1
-    "frozen",       # str | None: ISO date it was frozen; None while it is a proposal
-    "settles",      # str: what settles it, in a few words
-    "settle_from",  # str | None: ISO date, the earliest it can be settled
-    "settle_by",    # str | None: ISO date, the latest
-    "key",          # str | None: object key; linked when that object has a page
-    "designation",  # str | None
-    "outcome",      # str | None: None while open, otherwise the outcome in words
-)
-# A prediction may also carry kind ("rule" | "case"), group, band, p_low and p_high (longshot/predictions.py).
-# Rules of one group are then printed as one grid, a row per brightness band.
 
 FONTS = Path(__file__).resolve().parent / "static" / "fonts"
 FONT_FILES = ("b612-regular.woff2", "OFL.txt")       # the one font, and its licence beside it
@@ -386,203 +372,6 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
 
 NUM = ' class="num"'
 NUM_COLS = {"Rank", "Δv (km/s)", "Diameter (m)", "Window opens", "Window closes", "Peak brightness (mag)"}
-
-
-# ---------------------------------------------------------------- the record
-
-def _chance_cell(p: dict) -> str:
-    """The chance held, with the spread between surveys in brackets where the prediction carries one."""
-    text = t.pct(p.get("p"))
-    lo, hi = p.get("p_low"), p.get("p_high")
-    if t.is_num(lo) and t.is_num(hi) and lo < hi:
-        text += f" ({t.pct(lo).rstrip('%')}–{t.pct(hi)})"
-    return t.esc(text)
-
-
-def _when(p: dict) -> str:
-    """When a prediction can be settled; with no date, the pipeline's few words on why there is none."""
-    first, last = p.get("settle_from"), p.get("settle_by")
-    if first and last:
-        return f"{t.date(first)} to {t.date(last)}"
-    if first or last:
-        return ("from " if first else "by ") + t.date(first or last)
-    return t.esc(p.get("settle_note") or "")
-
-
-def _shared(lists, from_end=False) -> int:
-    """How many leading (or trailing) items every list has in common."""
-    n = 0
-    for items in zip(*(reversed(x) if from_end else x for x in lists)):
-        if len(set(items)) != 1:
-            break
-        n += 1
-    return n
-
-
-# A family of rules, as its grid is headed: (heading, what each cell is the chance of, the columns' shared words).
-GRID_WORDS = {
-    "class": ("Class, by brightness", "The chance of each class, for a reachable asteroid that gets a class. "
-                                      "In brackets, the range across surveys.", ""),
-    "spin": ("Spin, by brightness", "The chance that a reachable asteroid's first reliable spin period is shorter than "
-                                    "each time. In brackets, the range across surveys.", "Spin period under"),
-    "size": ("Diameter, by brightness", "The diameter a reachable asteroid of each brightness will have when it is "
-                                        "measured. Each range has a 90% chance of holding it.", "Diameter, 90% range (m)"),
-}
-_UNIT_WORDS = ((re.compile(r"\b(\d+(?:\.\d+)?) hours?\b"), r"\1 h"), (re.compile(r"\b(\d+(?:\.\d+)?) minutes?\b"), r"\1 min"))
-
-
-def _units_short(text: str) -> str:
-    """'2.2 hours' -> '2.2 h': a column head carries the symbol, as the entries do."""
-    for pattern, short in _UNIT_WORDS:
-        text = pattern.sub(short, text)
-    return text
-
-
-def _range_grid(preds: list) -> str | None:
-    """A family with one rule a band that differs only in the band and a stated range, all at one chance
-    (diameter by band: "... of H 19 is 250–910 m in diameter."): a row per band, the range in one column
-    headed with its unit, the chance said once. None when the family does not have that shape."""
-    words = [str(p.get("statement") or "").rstrip(".").split() for p in preds]
-    a, z = _shared(words), _shared(words, from_end=True)
-    middles = [w[a:len(w) - z] for w in words]
-    if (len(preds) < 2 or len({p.get("p") for p in preds}) != 1 or len({p.get("band") for p in preds}) != len(preds)
-            or any(len(m) != 3 or m[1] != "is" for m in middles) or not " ".join(words[0][:a]).endswith(" H")
-            or any(p.get("frozen") or p.get("outcome") or p.get("key") for p in preds)
-            or len({(p.get("settles"), _when(p)) for p in preds}) != 1 or preds[0].get("group") not in GRID_WORDS):
-        return None
-    title, said, over = GRID_WORDS[preds[0]["group"]]
-    body = "".join(f'<tr id="{t.esc(p.get("id"))}"><th scope="row">{t.esc(m[0])}</th>'
-                   f'<td class="num" data-l="{t.esc(over)}">{t.esc(m[2])}</td></tr>' for p, m in zip(preds, middles))
-    p, when = preds[0], _when(preds[0])
-    return (
-        f'<section class="rgroup"><h2>{t.esc(title)}</h2><p class="stmt">{t.esc(said)}</p>'
-        f'<dl class="lmeta"><div><dt>Settled by</dt>{_settled_by(p)}</div>'
-        + (f'<div><dt>When</dt><dd>{when}</dd></div>' if when else "") + '</dl>'
-        f'<table class="tbl grid narrow"><thead><tr><th scope="col">{H_HEAD}</th><th class="num" scope="col">{t.esc(over)}</th></tr></thead>'
-        f'<tbody>{body}</tbody></table></section>')
-
-
-def _grid(preds: list) -> str | None:
-    """One family of rules (class by band, spin by band) as one table: the statement once, with its two
-    blanks; a row per band, a column per answer; what settles it once. None when the family does not
-    have that shape, or a member is frozen or settled and so needs its own line."""
-    bands = list(dict.fromkeys(p.get("band") for p in preds))
-    by_band = {b: [p for p in preds if p.get("band") == b] for b in bands}
-    width = len(by_band[bands[0]])
-    if width == 1 and len(bands) == len(preds):
-        return _range_grid(preds)
-    if (len(bands) < 2 or width < 2 or None in bands or any(len(x) != width for x in by_band.values())
-            or any(p.get("frozen") or p.get("outcome") or p.get("key") for p in preds)
-            or len({(p.get("settles"), _when(p)) for p in preds}) != 1):
-        return None
-    heads, columns = [], None
-    for b in bands:
-        words = [str(p.get("statement") or "").rstrip(".").split() for p in by_band[b]]
-        n = _shared(words)
-        cols = [" ".join(w[n:]) for w in words]
-        if not all(cols) or (columns is not None and cols != columns):
-            return None
-        columns = cols
-        heads.append(words[0][:n])
-    a, z = _shared(heads), _shared(heads, from_end=True)
-    labels = [" ".join(h[a:len(h) - z]) for h in heads]
-    if not all(labels) or a + z >= min(len(h) for h in heads):
-        return None
-    first, last = " ".join(heads[0][:a]), " ".join(heads[0][len(heads[0]) - z:])
-    group = preds[0].get("group")
-    title, said, over = GRID_WORDS.get(group) or (t.cap(group or "Rule"), f"{first} … {last} …", "")
-    # the rows' shared words ("H") head the first column, with the unit they are in
-    rows_head = H_HEAD if first.endswith(" H") else ""
-    cols = [_units_short(t.cap(c)) for c in columns]
-    named = {c: CLASS_COLUMNS[c] for c in cols if c in CLASS_COLUMNS}
-    head = "".join(f'<th class="num" scope="col"><abbr title="{t.esc(named[c][1])}">{t.esc(named[c][0])}</abbr></th>'
-                   if c in named else f'<th class="num" scope="col">{t.esc(c)}</th>' for c in cols)
-    cols = [named[c][0] if c in named else c for c in cols]
-    top = (f'<tr><td></td><th class="num over" scope="colgroup" colspan="{len(cols)}">{t.esc(over)}</th></tr>' if over else "")
-    body = "".join(
-        f'<tr><th scope="row">{t.esc(label)}</th>'
-        + "".join(f'<td class="num" id="{t.esc(p.get("id"))}" data-l="{t.esc((over + " " + c).strip())}">{_chance_cell(p)}</td>'
-                  for p, c in zip(by_band[b], cols)) + "</tr>"
-        for b, label in zip(bands, labels))
-    p = preds[0]
-    when = _when(p)
-    return (
-        f'<section class="rgroup"><h2>{t.esc(title)}</h2><p class="stmt">{t.esc(said)}</p>'
-        f'<dl class="lmeta"><div><dt>Settled by</dt>{_settled_by(p)}</div>'
-        + (f'<div><dt>When</dt><dd>{when}</dd></div>' if when else "") + '</dl>'
-        f'<table class="tbl grid"><thead>{top}<tr><th scope="col">{rows_head}</th>{head}</tr></thead>'
-        f'<tbody>{body}</tbody></table></section>')
-
-
-def _flat(preds: list, keys: set) -> str:
-    """Predictions one to a line. The frozen and outcome columns appear once a prediction has either."""
-    frozen = any(p.get("frozen") for p in preds)
-    outcome = any(p.get("outcome") for p in preds)
-    rows = []
-    for p in preds:
-        who = ""
-        if p.get("designation"):
-            who = t.esc(p["designation"])
-            if p.get("key") in keys:
-                who = f'<a href="a/{p["key"]}.html">{who}</a>'
-            who += " "
-        rows.append(
-            f'<tr id="{t.esc(p.get("id"))}"><th scope="row" class="w">{who}{t.esc(p.get("statement"))}</th>'
-            f'<td class="num" data-l="Chance">{_chance_cell(p)}</td>'
-            + (f'<td data-l="Frozen">{t.date(p["frozen"]) if p.get("frozen") else "not yet"}</td>' if frozen else "")
-            + f'<td data-l="Settled by">{t.esc(t.cap(p.get("settles")))}</td><td data-l="When">{_when(p)}</td>'
-            + (f'<td data-l="Outcome">{t.esc(p.get("outcome")) if p.get("outcome") else "open"}</td>' if outcome else "")
-            + "</tr>")
-    return (
-        '<section class="rgroup"><table class="tbl flat"><thead><tr><th scope="col">Prediction</th>'
-        '<th scope="col" class="num">Chance</th>'
-        + ('<th scope="col">Frozen</th>' if frozen else "") + '<th scope="col">Settled by</th><th scope="col">When</th>'
-        + ('<th scope="col">Outcome</th>' if outcome else "") + f'</tr></thead><tbody>{"".join(rows)}</tbody></table></section>')
-
-
-RECORD_INTRO = ("The site's own predictions. The site will freeze each one, with a date, before the observation "
-                "that settles it. It will list a miss the same way as a hit.")
-# The class grid's columns, from the statements' class letters, in the site's words; the letters are the hover note.
-CLASS_COLUMNS = {"S or Q": ("Stony", "classes S and Q"), "C, B, F or G": ("Carbon-rich", "classes C, B, F and G"),
-                 "X, E, M or P": ("Possibly metallic", "classes X, E, M and P"),
-                 "None of S, C or X": ("Other", "every other class")}
-
-
-def _settled_by(p: dict) -> str:
-    """What settles a prediction, as a value: prose (the serif) when it is written in sentences."""
-    said = t.cap(p.get("settles"))
-    prose = bool(t._ENDS_A_SENTENCE.search(said) or t._SENTENCE_END.search(said))
-    if prose and not t._ENDS_A_SENTENCE.search(said):
-        said += "."
-    return f'<dd{" class=\"t\"" if prose else ""}>{t.esc(said)}</dd>'
-H_HEAD = f'<abbr title="{t.esc("absolute magnitude: " + dict(t.TERMS)["absolute magnitude"])}">H</abbr> (mag)'
-
-
-def record_page(predictions, keys, assets, data_date, method) -> str:
-    groups: dict = {}
-    for p in predictions:
-        groups.setdefault((p.get("kind") == "rule" and p.get("group")) or None, []).append(p)
-    parts, loose = [], list(groups.pop(None, []))
-    for group, preds in groups.items():
-        grid = _grid(preds)
-        if grid:
-            parts.append(grid)
-        else:
-            loose = preds + loose          # rules before single asteroids, as the pipeline lists them
-    if loose:
-        parts.append(_flat(loose, keys))
-    if not predictions:
-        parts.append('<p class="none">No prediction listed yet</p>')
-    frozen = sum(1 for p in predictions if p.get("frozen"))
-    settled = sum(1 for p in predictions if p.get("outcome"))
-    body = (
-        '<main class="page wide"><div class="lhead"><h1>Record</h1><dl class="lmeta">'
-        f'<div><dt>Predictions</dt><dd>{t.count(len(predictions))}</dd></div>'
-        f'<div><dt>Frozen</dt><dd>{t.count(frozen)}</dd></div>'
-        f'<div><dt>Settled</dt><dd>{t.count(settled)}</dd></div>'
-        f'</dl></div><p class="intro">{t.esc(RECORD_INTRO)}</p>{t.define("".join(parts))}</main>')
-    return t.page(title=f"Record | {t.SITE}", body=body, kind="record", depth=0, assets=assets,
-                  data_date=data_date, method=method, current="record.html")
 
 
 # ---------------------------------------------------------------- the method page
@@ -1052,12 +841,11 @@ def method_page(recs, sources, assets, data_date, method, tables=None) -> str:
 
 # ---------------------------------------------------------------- entry point
 
-def write_site(records, sources, out_dir, assets, predictions=None, *, data_date=None, method=None,
+def write_site(records, sources, out_dir, assets, *, data_date=None, method=None,
                tables=None) -> list[Path]:
     """Write every page under out_dir, and the font, and return the paths, in a fixed order."""
     recs = [_plain(r) for r in records]
     srcs = {sid: _plain(s) for sid, s in dict(sources).items()}
-    preds = [_plain(p) for p in (predictions or [])]
     for name in ("style", "app", "field_manifest"):
         if name not in assets:
             raise ValueError(f"assets is missing {name!r}")
@@ -1088,7 +876,6 @@ def write_site(records, sources, out_dir, assets, predictions=None, *, data_date
               for r in sorted(recs, key=lambda r: r["key"])]
     pages += [
         ("list/observe.html", observe_page(recs, srcs, assets, data_date, method, observations, tables)),
-        ("record.html", record_page(preds, keys, assets, data_date, method)),
         (t.METHOD_PAGE, method_page(recs, srcs, assets, data_date, method, tables)),
     ]
     written = []

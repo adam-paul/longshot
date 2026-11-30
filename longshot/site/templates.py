@@ -1762,7 +1762,6 @@ def _sections(toc: str, heads, bodies) -> str:
 NAV = (
     ("index.html", "Field"),
     ("list/observe.html", "Observe next"),
-    ("record.html", "Record"),
     (METHOD_PAGE, "Method"),
 )
 ICON = '<link rel="icon" href="data:,">\n'      # no favicon: without this a browser asks for one and gets a 404

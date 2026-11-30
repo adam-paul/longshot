@@ -538,19 +538,6 @@ RECORDS = [
     ),
 ]
 
-PREDICTIONS = [
-    {"id": "p-spin-2099ht", "statement": "turns slower than 2.2 h.", "p": 0.81, "frozen": None,
-     "settles": "one night's lightcurve", "settle_from": "2027-02-20", "settle_by": "2027-04-11",
-     "key": "s0000008", "designation": "2099 HT", "outcome": None},
-    {"id": "p-size-2099ob5", "statement": "is 10 m or less across.", "p": 0.86, "frozen": "2026-11-24",
-     "settles": "radar at the close pass", "settle_from": "2027-02-10", "settle_by": "2027-04-02",
-     "key": "s0000001", "designation": "2099 OB5", "outcome": None},
-    {"id": "p-periods-2027", "statement": "Of the periods published for reachable asteroids in 2027, at least half are under 1 h.",
-     "p": 0.7, "frozen": "2026-11-24", "settles": "the lightcurve database's next release",
-     "settle_from": "2028-01-01", "settle_by": None, "key": None, "designation": None,
-     "outcome": "inside: 9 of 14"},
-]
-
 ASSETS = {"style": "static/style.css", "app": "static/app.js", "field_manifest": "data/field.json"}
 
 
@@ -558,7 +545,7 @@ def render(out_dir: Path) -> list[Path]:
     """Write the sample site, with the stylesheet beside it so the pages can be opened."""
     from longshot.site import gen
 
-    written = gen.write_site(RECORDS, SOURCES, out_dir, ASSETS, PREDICTIONS)
+    written = gen.write_site(RECORDS, SOURCES, out_dir, ASSETS)
     static = Path(gen.__file__).resolve().parent / "static"
     (out_dir / "static").mkdir(parents=True, exist_ok=True)
     for name in ("style.css", "app.js", "field.js"):

@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import types
 
-from longshot import export, method, observe, predictions
+from longshot import export, method, observe
 from longshot.site import gen, templates as t
 from longshot.types import ROWS
 from tests import sample_records as sample
@@ -136,7 +136,7 @@ class SiteTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.out = Path(cls.tmp.name)
-        cls.written = gen.write_site(sample.RECORDS, sample.SOURCES, cls.out, sample.ASSETS, sample.PREDICTIONS)
+        cls.written = gen.write_site(sample.RECORDS, sample.SOURCES, cls.out, sample.ASSETS)
         cls.pages = {p.relative_to(cls.out).as_posix(): p.read_text(encoding="utf-8")
                      for p in cls.written if p.suffix == ".html"}
         cls.trees = {name: parse(text) for name, text in cls.pages.items()}
@@ -167,7 +167,7 @@ class SiteTest(unittest.TestCase):
     # ---- the set of pages
 
     def test_pages(self):
-        want = {"index.html", "list/observe.html", "record.html", "method.html"}
+        want = {"index.html", "list/observe.html", "method.html"}     # the record is on ice
         want |= {f"a/{r.key}.html" for r in sample.RECORDS}
         self.assertEqual(set(self.pages), want)
         # the missions are a filter on the field and its table view, not pages
@@ -211,7 +211,7 @@ class SiteTest(unittest.TestCase):
 
     def test_byte_identical_across_runs(self):
         with tempfile.TemporaryDirectory() as again:
-            written = gen.write_site(sample.RECORDS, sample.SOURCES, Path(again), sample.ASSETS, sample.PREDICTIONS)
+            written = gen.write_site(sample.RECORDS, sample.SOURCES, Path(again), sample.ASSETS)
             self.assertEqual([p.relative_to(again) for p in written],
                              [p.relative_to(self.out) for p in self.written])
             for p in written:
@@ -219,7 +219,7 @@ class SiteTest(unittest.TestCase):
 
     def test_record_order_does_not_change_pages(self):
         with tempfile.TemporaryDirectory() as again:
-            gen.write_site(sample.RECORDS[::-1], sample.SOURCES, Path(again), sample.ASSETS, sample.PREDICTIONS)
+            gen.write_site(sample.RECORDS[::-1], sample.SOURCES, Path(again), sample.ASSETS)
             for name, text in self.pages.items():
                 self.assertEqual((Path(again) / name).read_text(encoding="utf-8"), text, name)
 
@@ -227,7 +227,7 @@ class SiteTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as again:
             gen.write_site([dataclasses.asdict(r) for r in sample.RECORDS],
                            {k: dataclasses.asdict(s) for k, s in sample.SOURCES.items()},
-                           Path(again), sample.ASSETS, sample.PREDICTIONS)
+                           Path(again), sample.ASSETS)
             for name, text in self.pages.items():
                 self.assertEqual((Path(again) / name).read_text(encoding="utf-8"), text, name)
 
@@ -287,7 +287,7 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(len(mark.find("svg", cls="rockmark")), 1)
             self.assertEqual(head.find("span", cls="proto")[0].text(), "prototype")
             for nav in head.find("nav"):
-                self.assertEqual([a.text() for a in nav.find("a")], ["Field", "Observe next", "Record", "Method"], name)
+                self.assertEqual([a.text() for a in nav.find("a")], ["Field", "Observe next", "Method"], name)
         current = {name: [a.text() for a in tree.root.find("header")[0].find("a", aria_current="page")]
                    for name, tree in self.trees.items()}
         self.assertEqual(current["index.html"], ["Field", "Field"])            # the bar and the phone's menu
@@ -1211,83 +1211,6 @@ class SiteTest(unittest.TestCase):
             rows = [tr for tr in body.find("tr") if not tr.classes & {"tier", "run"}]
             self.assertEqual([tr.find("a")[0].text() for tr in rows], want)
             self.assertEqual([tr.find("td")[0].text() for tr in rows], ["1", "2", "3", "4"])
-
-    def test_record(self):
-        root = self.trees["record.html"].root
-        rows = root.find("tbody")[0].find("tr")
-        self.assertEqual(len(rows), len(sample.PREDICTIONS))
-        text = [tr.text() for tr in rows]
-        self.assertIn("not yet", text[0])
-        self.assertIn("81%", text[0])
-        self.assertIn("2027-02-20 to 2027-04-11", text[0])
-        self.assertIn("open", [td.text() for td in rows[0].find("td")])
-        self.assertIn("inside: 9 of 14", text[2])
-        self.assertEqual(rows[0].find("a")[0].attrs["href"], "a/s0000008.html")
-        meta = {dt.text(): dt.parent.find("dd")[0].text() for dt in root.find("dl", cls="lmeta")[0].find("dt")}
-        self.assertEqual(meta, {"Predictions": "3", "Frozen": "2", "Settled": "1"})
-        # the page says what it is, once, with its terms: frozen, and a miss listed like a hit
-        (intro,) = root.find("p", cls="intro")
-        self.assertIn("freeze each one, with a date, before the observation", intro.text())     # active: the site acts
-        self.assertIn("a miss the same way as a hit.", intro.text())
-        self.assertEqual([th.text() for th in root.find("thead")[0].find("th")],
-                         ["Prediction", "Chance", "Frozen", "Settled by", "When", "Outcome"])
-
-    def test_record_prints_a_family_of_rules_as_one_grid(self):
-        preds = predictions.predictions()
-        m = method.load()
-        bands, classes, spins = m.priors["bands"]["ids"], m.priors["class"]["ids"], m.priors["spin"]["ids"]
-        page = gen.record_page(preds, set(), sample.ASSETS, sample.DATA_DATE, sample.METHOD)
-        tree = parse(page)
-        self.assertEqual(tree.errors, [])
-        root = tree.root
-        meta = {dt.text(): dt.parent.find("dd")[0].text() for dt in root.find("main")[0].find("dl")[0].find("dt")}
-        self.assertEqual(meta, {"Predictions": str(len(preds)), "Frozen": "0", "Settled": "0"})
-        grids = root.find("table", cls="grid")
-        self.assertEqual(len(grids), 3)                                   # class, spin and diameter by band
-        for grid, columns in zip(grids, (classes, spins)):
-            self.assertEqual(len(grid.find("tbody")[0].find("tr")), len(bands))
-            heads = grid.find("thead")[0].find("tr")[-1].find("th")
-            self.assertEqual(heads[0].text(), "H (mag)")                 # the rows' column is headed, with its unit
-            self.assertIn("absolute magnitude", heads[0].find("abbr")[0].attrs["title"])
-            self.assertEqual(len(heads), len(columns) + 1)
-        self.assertEqual(grids[1].find("th", cls="over")[0].text(), "Spin period under")
-        # label headings, not sentences; the statement once, as a line under it; each chance keeps its id as an anchor
-        heads = [h.text() for h in root.find("h2")]
-        self.assertLessEqual({"Class, by brightness", "Spin, by brightness", "Diameter, by brightness"}, set(heads))
-        # diameter by band: one range a band, its chance said once, the unit in the column head and not the cells
-        size = grids[2]
-        self.assertEqual([th.text() for th in size.find("thead")[0].find("th")], ["H (mag)", "Diameter, 90% range (m)"])
-        self.assertEqual(len(size.find("tbody")[0].find("tr")), len(bands))
-        for td in size.find("td"):
-            self.assertRegex(td.text(), r"^[\d.]+–[\d.]+$")
-        self.assertEqual(root.find("i"), [])
-        self.assertEqual(page.count("for a reachable asteroid that gets a class"), 1)
-        ids = {n.attrs["id"] for n in root.walk() if "id" in n.attrs}
-        self.assertLessEqual({p["id"] for p in preds}, ids)
-        by_id = {p["id"]: p for p in preds}
-        (cell,) = root.find("td", id=f"rule-class-{bands[2]}-S")
-        self.assertTrue(cell.text().startswith(t.pct(by_id[f"rule-class-{bands[2]}-S"]["p"])))
-        self.assertEqual(cell.parent.find("th")[0].text(), "22–24")
-        # the class columns in the site's words; the letters are the hover note (docs/design.md section 3)
-        stony = grids[0].find("thead")[0].find("tr")[-1].find("th")[1]
-        self.assertEqual(stony.text(), "Stony")
-        self.assertEqual(stony.find("abbr")[0].attrs["title"], "classes S and Q")
-        self.assertEqual(grids[1].find("thead")[0].find("tr")[-1].find("th")[1].text(), "2.2 h")       # the symbol, as entries write it
-        # the spread between surveys, in brackets after the chance
-        self.assertRegex(cell.text(), r"^\d+% \(\d+–\d+%\)$")
-        # what settles a family is said once, beside its grid; nothing says "not yet frozen" 51 times
-        settles = next(p["settles"] for p in preds if p.get("group") == "class")
-        self.assertEqual(page.count(t.esc(t.cap(settles))), 1)
-        self.assertNotIn("not yet", page)
-        self.assertNotIn(">open<", page)
-        # the rest are one to a line: the single asteroids
-        self.assertEqual(len(root.find("table", cls="flat")[0].find("tbody")[0].find("tr")),
-                         len(preds) - len(bands) * (len(classes) + len(spins) + 1))
-        # a family with a frozen member goes back to one line each, with the column that says so
-        frozen = [dict(p, frozen="2026-12-01") if p["id"] == f"rule-class-{bands[0]}-S" else p for p in preds]
-        again = parse(gen.record_page(frozen, set(), sample.ASSETS, sample.DATA_DATE, sample.METHOD)).root
-        self.assertEqual(len(again.find("table", cls="grid")), 2)
-        self.assertIn("Frozen", [th.text() for th in again.find("table", cls="flat")[0].find("th")])
 
     def test_method(self):
         root = self.trees["method.html"].root

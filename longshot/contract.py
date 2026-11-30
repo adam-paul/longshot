@@ -1,7 +1,6 @@
 """The record shape of docs/mvp.md section 4, checked between the model and the site.
 
     contract.check(records)             # raises ContractError naming what is missing
-    contract.check_predictions(preds)
 
 The site generator reads records leniently so a hand-made sample renders. A real
 build must not rely on that: a field the generator would quietly skip is an error
@@ -33,8 +32,6 @@ MASS_BASES = ("density", "class")
 CELLS = {"metal": ("none", "none_or_some", "some", "iron_rich_or_not", "iron_rich"),
          "water": ("none", "none_or_some", "some")}
 TIERS = ("pointable", "survey_only", "none")      # what kind of window JPL lists (longshot/observe.py)
-PREDICTION_KEYS = ("id", "statement", "p", "frozen", "settles", "settle_from", "settle_by", "settle_note", "key",
-                   "designation", "outcome")
 MAX_LISTED = 12
 
 
@@ -311,20 +308,3 @@ def check(records: list[ObjectRecord], source_ids: set[str] | None = None) -> No
         raise ContractError(f"{len(found)} departures from docs/mvp.md section 4:\n  "
                             + "\n  ".join(found[:MAX_LISTED]) + more)
 
-
-def check_predictions(predictions: list[dict]) -> None:
-    found, seen = [], set()
-    for p in predictions:
-        missing = [k for k in PREDICTION_KEYS if k not in p]
-        if missing:
-            found.append(f"prediction {p.get('id')!r} lacks {missing}")
-            continue
-        if not p["id"] or p["id"] in seen:
-            found.append(f"prediction id {p['id']!r} is empty or repeated")
-        seen.add(p["id"])
-        if not p["statement"] or not p["settles"]:
-            found.append(f"prediction {p['id']!r} has no statement or nothing that settles it")
-        if p["p"] is not None and not _prob(p["p"]):
-            found.append(f"prediction {p['id']!r} holds p = {p['p']!r}")
-    if found:
-        raise ContractError(f"{len(found)} malformed predictions:\n  " + "\n  ".join(found[:MAX_LISTED]))

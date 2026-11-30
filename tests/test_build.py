@@ -176,7 +176,7 @@ class BuildCase(unittest.TestCase):
         self.assertEqual(len(names), len(listed))
 
     def test_the_site_is_whole(self):
-        others = ("index.html", "list/observe.html", "record.html", "method.html")
+        others = ("index.html", "list/observe.html", "method.html")
         for name in others:
             self.assertTrue((self.dist / name).is_file(), name)
         self.assertEqual(self.report["pages"], len(self.pages))
@@ -504,18 +504,6 @@ class ContractCase(unittest.TestCase):
         with self.assertRaises(contract.ContractError) as caught:
             contract.check([self.good(), self.good()], self.SOURCES)
         return str(caught.exception)
-
-    def test_predictions(self):
-        good = {"id": "p1", "statement": "s", "p": 0.5, "frozen": None, "settles": "x", "settle_from": None,
-                "settle_by": None, "settle_note": "no date set", "key": None, "designation": None, "outcome": None}
-        contract.check_predictions([good])
-        for change in ({"p": 1.5}, {"statement": ""}):
-            with self.assertRaises(contract.ContractError):
-                contract.check_predictions([{**good, **change}])
-        with self.assertRaises(contract.ContractError):
-            contract.check_predictions([good, good])
-        with self.assertRaises(contract.ContractError):
-            contract.check_predictions([{k: v for k, v in good.items() if k != "settles"}])
 
 
 class StaticCase(unittest.TestCase):

@@ -7,7 +7,7 @@ Rules for every page, component and word on the site. A choice that does not fol
 ## 1. Principles
 
 1. **Every element earns its place.** It answers a question a visitor has, and no other element answers it. Test: name the question. If there is none, or another element already answers it, remove it.
-2. **Plain on the surface, precise underneath.** The front page speaks a reader's language: how big, how hard to reach, how sure we are. The entry page carries the full record, with technical terms defined where they first appear. Method and Record are reference. No more than two levels between a visitor and any fact.
+2. **Plain on the surface, precise underneath.** The front page speaks a reader's language: how big, how hard to reach, how sure we are. The entry page carries the full record, with technical terms defined where they first appear. Method is reference. No more than two levels between a visitor and any fact.
 3. **One visual variable, one meaning.** Each of brightness, size, shape, line style, fill and the glow means one thing, site-wide (section 4). Nothing is brighter, bigger or heavier for emphasis.
 4. **Convention before invention.** Scientific figure, table and unit conventions; ordinary web conventions for navigation and controls. Invent only where no convention exists, and say so here.
 5. **Symbols and units before words.** A number with its unit needs no sentence. A label is a noun phrase, not a clause.
@@ -20,7 +20,7 @@ Rules for every page, component and word on the site. A choice that does not fol
 |---|---|---|---|
 | Surface | front page: chart, table, readout | anyone who knows they are looking at asteroids and mining | section 3, surface list only |
 | Record | one entry per asteroid | someone who wants this asteroid's details | surface list plus technical terms, each defined at first use on the page |
-| Reference | Observe next, Record, Method | someone checking how the site works | technical, in the copy standard of section 7 |
+| Reference | Observe next, Method | someone checking how the site works | technical, in the copy standard of section 7 |
 
 A technical term on the surface is a bug. A surface term whose meaning changes on a deeper layer is a bug.
 
@@ -53,7 +53,7 @@ The front page shows two states only: **measured** and **estimated**. A row a so
 - **Sources disagree** on a measured period: the summary gives each period, the one in use first, joined by "or" ("250 h or 2.02 h"), with "sources disagree" as its detail.
 - **Gone**: an asteroid that no longer exists has a "Gone" row first in its summary, with the date and the reason. Its viability is No for each mission type, on one condition, "Still exists", not met; the reason is not repeated there.
 - **Density** has its own block in an entry's Data section, after Sunlight push, on the entries that have one on file: it is what a mass rests on, not part of the push. A density not used (one computed from other values) is listed with "not used" and no state mark.
-- **Chances keep one direction each.** An estimated spin is the chance of turning once in under 2.2 h, "80% under 2.2 h", as the entry's spin table and the Record give it. A condition's chance is the chance the condition is met, in its own direction ("Spin period ≥ 2.2 h", 20%), under the column "Met". The two are never printed as one figure.
+- **Chances keep one direction each.** An estimated spin is the chance of turning once in under 2.2 h, "80% under 2.2 h", as the entry's spin table gives it. A condition's chance is the chance the condition is met, in its own direction ("Spin period ≥ 2.2 h", 20%), under the column "Met". The two are never printed as one figure.
 
 ### Record layer, in addition
 
@@ -62,7 +62,7 @@ The front page shows two states only: **measured** and **estimated**. A row a so
 | bound | a source gives only an upper or lower limit, written with ≤ or ≥ |
 | condition | one test a mission applies (orbit good enough to find again; diameter; spin) |
 | met | a condition's value, under the column "Met": Yes (a measurement clears it), No (a measurement fails it), or the chance it is met with the estimated mark (it rests on an estimate). "Viability" is kept for the mission type as a whole |
-| decides | what a measurement or an observation does to a condition. "Settled" is kept for a prediction on Record, whose outcome is known |
+| decides | what a measurement or an observation does to a condition. "Settled" is kept for a prediction whose outcome is known (the prediction record, on ice: Linear CAP-33) |
 | grade | the lightcurve database's quality code for a spin period, written "grade 2−" with a true minus. Never "U 2-", never "quality U". Metal is "metal content", never a grade |
 | how it was found | an upstream method code in words: "spacecraft", "lightcurve", "lightcurve inversion", "shape model", "class from a visible spectrum", "fit to optical and radar positions". Catalogue codes (SMASSII, SAGE, LCI), class-scheme names and the period type (sidereal, synodic) are not printed |
 | reflectivity, spin period, Yarkovsky drift, radiation pressure, orbit condition code, absolute magnitude (H), lightcurve, signal-to-noise, thermal model | defined in a hover note at first use on the page. Method adds chondrite, g/t, random draws, spin barrier, tumbling, Tholen class, USGS, ASIME and C-type |
@@ -130,7 +130,7 @@ Five roles. Nothing else.
 ## 7. Copy
 
 - **Interface text** (labels, buttons, legend, headers): nouns and noun phrases. No sentence where a label and a value do the job. No instruction where a convention does the job.
-- **Prose** (entry notes, Record, Method): the GOV.UK writing standard, with three rules from ASD-STE100.
+- **Prose** (entry notes, Method): the GOV.UK writing standard, with three rules from ASD-STE100.
   - Sentences of 25 words or fewer; one idea each.
   - Active voice, unless the actor is unknown.
   - One word for one meaning, from section 3.
@@ -150,7 +150,7 @@ Each element with the question it answers. Anything not on this list does not be
 | Element | Question |
 |---|---|
 | header: mark, "longshot", "prototype" | What is this, and is it finished? |
-| header: Field, Observe next, Record, Method | Where else can I go? |
+| header: Field, Observe next, Method | Where else can I go? |
 | header: data date | How current is this? |
 | View: Chart, Table | Can I see this as a list? |
 | Mission type: All, Surface mining, Asteroid capture; each segment carries its summary as a hover note. "All" because it shows every asteroid, and in the table every mission type's column: it adds, it does not take away | Which asteroids could suit this kind of mission, and what is it? |

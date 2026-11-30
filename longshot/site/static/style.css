@@ -50,7 +50,6 @@ time, .nb { white-space: nowrap; }
 .none { font: var(--t-label); color: var(--ink-2); }
 .note { font: var(--t-prose); margin-top: var(--s3); max-width: 72ch; }      /* prose is content: white */
 .cap { font: var(--t-small); color: var(--ink-2); margin: var(--s3) 0; max-width: 72ch; }
-.intro { font: var(--t-prose); max-width: 72ch; margin-bottom: var(--s5); }
 .turn { animation: turn linear infinite; transform-origin: 0 0; }
 @keyframes turn { to { transform: rotate(-360deg); } }   /* the way the field turns */
 @media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
@@ -386,10 +385,9 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .gtext { font: var(--t-small); color: var(--ink-2); margin-top: 2px; }
 .gtext.t { font: var(--t-prose); color: var(--ink); margin-top: var(--s1); }    /* a note in sentences under a condition */
 
-/* lists and the record */
+/* lists */
 .lhead { padding: var(--s6) 0 var(--s4); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s5); flex-wrap: wrap; }
 .lhead h1 { font: var(--t-title); }
-.lmeta { display: flex; gap: var(--s6); font: var(--t-label); flex-wrap: wrap; }
 /* Observe next: the count and each group's, each a link to its group; then the Diameter key, as the Field's legend */
 .olead, .okey { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); font: var(--t-label); color: var(--ink-2); }
 .olead { margin-bottom: var(--s2); }
@@ -397,7 +395,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .okey { margin-bottom: var(--s4); }
 .okey .lab { color: var(--ink); }
 .okey > span { display: inline-flex; align-items: center; }
-.lmeta dt { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
 .ltbl { width: 100%; font: var(--t-label); }
 .ltbl th, .ltbl td { padding: 7px var(--s2); text-align: left; vertical-align: baseline; white-space: nowrap; }
 .ltbl th:first-child, .ltbl td:first-child { padding-left: 0; }
@@ -413,16 +410,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
 .ltbl .rank { color: var(--ink-2); }
 .ltbl .sz .g { margin-right: 6px; }
 .ltbl td.tel { white-space: normal; min-width: 14ch; }
-.rgroup { margin-top: var(--s6); }
-.rgroup h2 { font: var(--t-heading); }
-.rgroup .stmt { font: var(--t-prose); max-width: 72ch; margin-top: var(--s1); }
-.rgroup .grid thead .over { text-align: center; border-bottom: 0; padding-bottom: 0; }
-.rgroup .lmeta { margin: var(--s2) 0 var(--s3); }
-.lmeta dd.t { font: var(--t-prose); max-width: 72ch; }     /* a value written in sentences: prose */
-.rgroup .flat tbody th { color: var(--ink); font: var(--t-prose); }
-.rgroup .grid tbody th { color: var(--ink); }
-.rgroup .grid.narrow { max-width: 560px; }      /* one column of values: kept beside its row heads */
-.rgroup td { white-space: nowrap; }
 
 /* the method page: labelled lines read from the method files */
 .doc .facts { display: grid; table-layout: auto; }
@@ -564,20 +551,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .ltbl td[data-l] { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: var(--s3); text-align: right; }
   .ltbl td[data-l]::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); white-space: nowrap; text-align: left; }
   .ltbl td[data-l]:empty { display: none; }
-  .rgroup .flat thead { display: none; }
-  .rgroup .flat, .rgroup .flat tbody { display: block; }
-  .rgroup .flat tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 0; border-top: 1px solid var(--grid); }
-  .rgroup .flat tr > * { border: 0 !important; padding: 0; white-space: normal; }
-  .rgroup .flat td[data-l] { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--s2); }
-  .rgroup .flat td[data-l]::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); margin-right: auto; }
-  /* a rule's grid: each brightness band a block, its chances as labelled lines */
-  .rgroup .grid thead { display: none; }
-  .rgroup .grid, .rgroup .grid tbody { display: block; }
-  .rgroup .grid tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--s2) 0; border-top: 1px solid var(--grid); }
-  .rgroup .grid tr > * { border: 0 !important; padding: 0; }
-  .rgroup .grid th::before { content: "H (mag) "; color: var(--ink-2); font: var(--t-small); }
-  .rgroup .grid td { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--s2); text-align: right; }
-  .rgroup .grid td::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); text-align: left; margin-right: auto; }
   /* the observe list's columns, named on each line by position (gen.OBSERVE_COLS) */
   .ltbl.obs td:nth-child(n+3) { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: var(--s3); text-align: right; }
   .ltbl.obs td:nth-child(n+3)::before { color: var(--ink-2); font: var(--t-small); white-space: nowrap; text-align: left; }

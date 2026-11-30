@@ -1,4 +1,4 @@
-"""The model: method loading, joint draws and priors, missions, observe, ladder, predictions.
+"""The model: method loading, joint draws and priors, missions, observe, ladder.
 
 Run: uv run python -m unittest tests.test_model
 
@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from longshot import config, draws, ladder, method, missions, model, observe, predictions, priors
+from longshot import config, draws, ladder, method, missions, model, observe, priors
 from longshot.types import LADDER, MISSIONS, ROWS, Fact, ObjectRecord, Row
 
 M = method.load()
@@ -1052,82 +1052,6 @@ class Ladder(unittest.TestCase):
         self.assertEqual(missions.figures(4.47), "4.5")
         self.assertEqual(missions.tonnes_words(1_012_323.0), "1 million")
         self.assertEqual(missions.tonnes_words(61_806.0), "62,000")
-
-
-class Predictions(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.records = [
-            run(make("apo", h=19.09, occ=0, designation="2004 MN4", name="Apophis", number=99942,
-                     size=[diameter(340.0, 300.0, 380.0)], spin=[period(30.56)],
-                     surface=[fact("class", "S", "ssodnet")])),
-            run(make("bm", h=25.04, occ=1, designation="2015 BM510")),
-        ]
-        cls.all = predictions.predictions(cls.records, M)
-
-    def test_shape(self):
-        keys = {"id", "kind", "group", "statement", "p", "p_low", "p_high", "band", "settles", "settle_from",
-                "settle_by", "settle_note", "key", "designation", "frozen", "provisional", "outcome", "basis", "source"}
-        ids = [p["id"] for p in self.all]
-        self.assertEqual(len(ids), len(set(ids)))
-        for p in self.all:
-            self.assertEqual(set(p), keys, p["id"])
-            self.assertIsNone(p["frozen"])                 # nothing is frozen until Adam says so
-            self.assertTrue(p["provisional"])
-            self.assertIsNone(p["outcome"])
-            self.assertIn(p["kind"], ("rule", "case"))
-            self.assertTrue(p["statement"].endswith("."))
-            self.assertTrue(p["settles"])
-            self.assertTrue(p["source"])
-            for shown in (p["statement"], p["settles"]):
-                self.assertNotIn("docs/", shown)                 # repository paths are not for the page
-            if p["p"] is not None:
-                self.assertTrue(0.0 < p["p"] < 1.0, p["id"])        # no prediction is held at 0% or 100%
-            # every prediction says when it can be settled, or in a few words why no date is set
-            self.assertTrue(p["settle_from"] or p["settle_by"] or p["settle_note"], p["id"])
-            if p["settle_note"]:
-                self.assertTrue(p["settle_note"].startswith("no date"), p["id"])
-
-    def test_the_rule_tables_are_the_priors(self):
-        n_bands = len(M.priors["bands"]["ids"])
-        by = {}
-        for p in self.all:
-            by.setdefault((p["kind"], p["group"]), []).append(p)
-        self.assertEqual(len(by[("rule", "class")]), n_bands * 4)
-        self.assertEqual(len(by[("rule", "spin")]), n_bands * 3)
-        self.assertEqual(len(by[("rule", "size")]), n_bands)
-        for p in by[("rule", "class")]:
-            c = p["id"].rsplit("-", 1)[1]
-            row = M.priors["class"]["bands"][p["band"]]
-            self.assertEqual((p["p"], p["p_low"], p["p_high"]),
-                             (round(row["central"][c], 4), round(row["low"][c], 4), round(row["high"][c], 4)))
-        for p in by[("rule", "spin")]:
-            s = p["id"].split(p["band"] + "-", 1)[1]
-            row = M.priors["spin"]["bands"][p["band"]][s]
-            self.assertEqual((p["p"], p["p_low"], p["p_high"]), (row["central"], row["low"], row["high"]))
-        size = {p["band"]: p for p in by[("rule", "size")]}
-        self.assertRegex(size["26_28"]["statement"], r"^A newly measured reachable asteroid of H 27 is \d[\d.]*–\d+ m in diameter\.$")
-        self.assertEqual(size["26_28"]["p"], 0.9)
-
-    def test_named_cases(self):
-        cases = {p["id"]: p for p in self.all if p["kind"] == "case"}
-        self.assertEqual(set(cases), {"case-apophis-density", "case-kamooalewa-density", "case-2015bm510-size"})
-        apo = cases["case-apophis-density"]
-        self.assertEqual((apo["key"], apo["designation"], apo["p"]), ("apo", "Apophis", 0.9))
-        self.assertRegex(apo["statement"], r"^has a bulk density of 1,[78]00–3,[23]00 kg/m³\.$")   # class S: 1,700 to 3,400
-        self.assertEqual(apo["settle_from"], "2029")
-        bm = cases["case-2015bm510-size"]
-        self.assertEqual(bm["key"], "bm")
-        self.assertRegex(bm["statement"], r"^is \d+–\d+ m in diameter\.$")
-        self.assertEqual(bm["settle_from"], "2028-04")
-        kamo = cases["case-kamooalewa-density"]                 # not among the records given
-        self.assertIsNone(kamo["key"])
-        self.assertIsNone(kamo["p"])
-
-    def test_works_without_records(self):
-        plain = predictions.predictions(None, M)
-        self.assertEqual(len(plain), len(self.all))
-        self.assertTrue(all(p["p"] is None for p in plain if p["kind"] == "case"))
 
 
 class Stages(unittest.TestCase):

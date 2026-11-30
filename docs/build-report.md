@@ -16,15 +16,15 @@ One command reads the data on disk and writes `build/ledger.jsonl`, `build/recor
 | Stage | Module | Time |
 |---|---|---|
 | Seven sources into six rows per asteroid | `longshot/ingest/`, `ledger.py` | 3.9 s |
-| Priors, missions, what to observe, value, ladder, record check | `model.py` and the stages it runs, `contract.py` | 43.0 s |
-| Field file, keys file, 7,235 pages, three static files and the font | `export.py`, `site/gen.py`, `__main__.py` | 5.4 s |
+| Priors, missions, what to observe, value, ladder | `model.py` and the stages it runs, `contract.py` | 43.0 s |
+| Field file, keys file, 7,234 pages, three static files and the font | `export.py`, `site/gen.py`, `__main__.py` | 5.4 s |
 
 The site:
 
 - **Front page.** A field of 7,225 rocks, delta-v across, size up, in one WebGL2 draw call, with zoom from 1x to 32x; or the same selection as a sortable table. A control strip (View, Mission, Delta-v ceiling, Find asteroid, the count) filters both. The readout beside it lists the named asteroids, one typical asteroid with nothing measured, and the rows by state; a click on a rock or a name puts that asteroid's summary there. State is in the URL.
 - **An entry per asteroid** (7,231): the summary list beside the rock drawn to scale, then six rows in four states each on its own scale with the mission gates, the difficulty ladder, what is in it, what would settle it, two missions gate by gate, sources.
 - **What to observe next**: one list in rank order.
-- **The record**: 51 predictions, none frozen.
+- **The record** of predictions is off the site since 2026-11-29 (Linear CAP-33).
 - **The method page**: states, every threshold with what it was chosen from and where it comes from, what has flown, sources, what is not claimed.
 
 ## 2. Counts
@@ -50,8 +50,7 @@ The site:
 | whole-body capture | 2 | 2,019 | 5,210 |
 
 - 2,102 asteroids have an observation ranked: 1,393 with a window a telescope can be pointed at, 136 survey-only, 573 with no window through 2045. For 736 of them a source for the row was not checked.
-- 51 predictions on the record, none frozen.
-- 7,235 pages: 7,231 entries, the observe list, the record, the method page, the front page.
+- 7,234 pages: 7,231 entries, the observe list, the method page, the front page.
 
 ## 3. Sizes
 
@@ -76,9 +75,8 @@ Before the review: 627,703 bytes, 290,717 gzipped. After the review and before t
 | One entry, median (smallest 18,021, largest 33,303) | 28,257 | 5,489 | |
 | All entries | 204,759,551 | 39,687,722 | |
 | `list/observe.html` | 923,453 | 74,231 | 2,102 |
-| `record.html` | 11,269 | 2,311 | |
 | `method.html` | 41,290 | 12,524 | |
-| `dist/`, 7,243 files | 206,329,527 | | |
+| `dist/`, 7,243 files, before the record page came off | 206,329,527 | | |
 
 Bytes are file sizes, counted by the build and again by the browser check from what the server sent. Gzipped sizes are computed at level 6; `serve` does not compress.
 
@@ -208,7 +206,6 @@ The review raised 108 findings. These are open; the rest are fixed and tested, o
 - **Entries total 205 MB** (40 MB gzipped), 28 kB each at the median.
 - **Apophis's spin row** holds 27.385 h (SsODNet) and 30.56 h (the lightcurve database and JPL), both used, with no conflict recorded. The entry prints 30.56 h. A 10% disagreement between two used facts should probably be a conflict, or the ledger should say why not.
 - **The data date is JPL's**, 24 November. SsODNet cards fetched on the 25th are in the build; the source line gives "fetched 2026-11-21 to 2026-11-25".
-- **The record freezes nothing.** Every prediction is provisional, and 25 of 51 have no settle date; each says why.
 - **A browser without WebGL2** still downloads the field file it cannot draw.
 - **2009 BD's second size solution** is in no source on disk. **Density ceilings from JPL's drifts** are not on the record. **Orbital elements and the Goldstone radar date** are ingested and shown nowhere.
 
@@ -225,5 +222,5 @@ The review raised 108 findings. These are open; the rest are fixed and tested, o
 9. **Iron-rich dollars.** Keep, or kilograms only until Cannon et al. 2023's table is read.
 10. **The water sentence** and the reworded first ladder rung: accept, or restore the wording of `DESIGN.md`.
 11. **Kamoʻoalewa's 27.9-minute period** was entered by hand beyond the brief; `verify-capability.md` row 18 confirms it.
-12. **Freeze the method**, so the record's predictions can be dated.
+12. **Freeze the method**, which the prediction record needs before it can date a forecast (Linear CAP-33).
 13. Still open from `DESIGN.md` section 10: the name, the host, a contact address for JPL.

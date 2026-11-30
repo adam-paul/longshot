@@ -39,7 +39,6 @@ longshot/
   observe.py         which observation would settle the most, and the order of the list
   value.py           what is in it, as ranges
   ladder.py          the difficulty ladder
-  predictions.py     the record
   export.py          records -> build/records.jsonl, dist/data/field.*.bin, keys file and manifest
   site/
     gen.py           records -> every HTML page
@@ -136,7 +135,6 @@ gone: { date, text, evidence } | null
 - `gone` is set for a body on JPL's list that no longer exists (`ledger.toml [[gone]]`; 2008 TC3 today). Both missions fail, `value` is `{}`, `observe` is null, the tracking row lists no window, and the rock does not turn.
 - `longshot/contract.py` checks every record against this section between the model and the site. A missing field stops the build.
 
-**Prediction.** `id, kind, group, statement, p, p_low, p_high, band, settles, settle_from, settle_by, settle_note, key, designation, frozen, provisional, outcome, basis, source`. `settle_note` says in a few words why there is no date, when neither date is set.
 
 ## 5. The field file
 
@@ -180,7 +178,6 @@ dist/
   index.html              the field: the control strip, the chart or its table view, and the readout
   a/<key>.html            one page per reachable asteroid; the readout lifts its <section id="summary">
   list/observe.html       what to observe next, in rank order
-  record.html             the predictions the site will hold
   method.html             data date, states, every threshold with its basis, sources, what the site does not claim
   data/                   field manifest, field file, keys file
   static/                 style.<hash>.css, app.<hash>.js, field.<hash>.js
@@ -189,7 +186,7 @@ dist/
 
 - Asset URLs handed to the generator are relative to the site root; pages under `a/` and `list/` prefix them with `../`. `app.js` imports `./field.js`; the build rewrites that one name to the hashed file before hashing `app.js`. `style.css` names the font as `fonts/b612-regular.woff2`, so the font sits in `static/fonts/` beside it; every page preloads it.
 - The front page names `field.<hash>.js`, the manifest and the field file in its head (`modulepreload`, `preload`), so they load side by side. The keys file is fetched once the rocks are drawn, so the names do not hold up the first frame. If it fails to load, the field stays and the search box says the names are missing.
-- **Navigation.** Every page's header: the rock mark, "longshot", a "prototype" tag, then Field, Observe next, Record, Method, and the data date. The two missions are a filter on the field, not pages: no mission name is a link anywhere.
+- **Navigation.** Every page's header: the rock mark, "longshot", a "prototype" tag, then Field, Observe next, Method, and the data date. The two missions are a filter on the field, not pages: no mission name is a link anywhere.
 - **Front page.** `form#controls`: View (`view`: chart, table), Mission type (`m`: all, surface, capture), the delta-v ceiling (`dv`, from the data's lowest delta-v to its highest, to a tenth of a km/s), and Find (`q`). Above the figure, `div#legend.legend` holds one `ul`, the key: `li.tot[data-k=shown]` ("X of N reachable asteroids"), then `li.row` "Diameter" (`span.lab`, then `ul.items` of `li.c[data-k=measured|estimated|loose]`), then `li.row.v` "Mission viability" (`li.c` Viable, Estimated, Not viable, `data-k=viable|chance|not`). The viability row is always there: with All its label and items are `aria-hidden`, carry no `data-k` and are hidden, so the legend keeps one height; the generator writes the first paint and `app.js` rewrites it on every change. Beside it the zoom group (−, +, Reset), with no zoom factor shown. `figure#plot` holds the canvas, the axes the app draws as HTML (`#axes`) and the tip. `section#table` is the table view in the same box: the asteroids the strip selects (under the ceiling, matching the search, and with a mission type chosen not "No" for it), 50 a page, every heading a sort button. Its viability columns sit under a group heading in a second header row: one per mission type, or with one chosen its conditions and "Overall", all from the manifest's `missions`. `aside#readout` holds, as the generator writes it, the named asteroids with their Δv; once the names load, `app.js` puts the index in its place: the scroll box `.ilist`, holding the pinned heading `.ihead` (the section scrolled into) and `.ispace[role=list]`, a virtual list of `.ir[role=listitem][data-i]` rows and, before the second section, a half-row blank `.igap` (every item after it sits 15 px higher) and its `.isec` heading, each a link to the asteroid, 30 px tall, only those on screen drawn. The coverage counts are on Method; selecting a rock replaces the index with the entry's `section#summary`, and Close restores it where it was scrolled to. A link to an entry anywhere on the page selects in place unless the click is modified. Without WebGL2 the page says so, opens on the table, and disables Chart and the zoom group.
 - **Entry.** `<main id="entry" data-key>`: `section#summary` (the heading, the number, designation and first observation, the rock figure and one summary list of Diameter, Spin, Composition, Mass, Δv, in three sections: Properties (Diameter, Spin, Composition, Mass, Δv), Mission viability (Surface mining, Asteroid capture) and Next observation (one row named for the observation, with what it takes), each a label, a value, a detail and a state; a body that is gone opens the list with a Gone row. Mass says what it rests on: the size and the class's density range, or the size and the density on file (`summary.mass_basis`). Next observation says why nothing is ranked without repeating the mission types' results, and a window JPL does not list is said once), then Data (a scale per row with the mission conditions drawn on it, then its facts), Difficulty, Metal and water (`value.table`; `value.statements` where a returned sample replaces the class odds), Next observation, Mission viability and Sources. Entry styles select `.entry`, never `main`.
 - An entry's heading is the asteroid's name where it has one, else its designation.
