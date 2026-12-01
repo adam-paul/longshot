@@ -8,6 +8,9 @@
     { "pattern": "longshot.rocks", "custom_domain": true },
     { "pattern": "www.longshot.rocks", "custom_domain": true }
   ],
+  // Only the addresses above; no longshot.<account>.workers.dev.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     // Serve each file at exactly its built path, as `longshot serve` does: no redirect from /x.html to /x.
