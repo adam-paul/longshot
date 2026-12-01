@@ -35,7 +35,10 @@ uv run python -m longshot build                          # data on disk -> build
 uv run python -m longshot serve                          # dist/ on http://127.0.0.1:8000/
 uv run python -m unittest discover -s tests -t .
 uv run python tools/browser_check.py dist --gl gpu       # and --gl software; --shot <page>[@WxH] adds screenshots to build/screens/
+uv run python tools/pack_inputs.py                       # after the build's data changes: bundle + inputs.lock
 ```
+
+Deploying: the site reaches its host (a Cloudflare Worker serving `dist/`, `wrangler.jsonc`) only through `.github/workflows/deploy.yml`, on every push to master: it fetches the bundle `inputs.lock` names from the R2 bucket `longshot-inputs`, tests, builds and deploys. Never deploy from a machine. When the data a build reads changes, run `tools/pack_inputs.py`, upload the bundle it names to the bucket, and commit `inputs.lock`.
 
 The build reads `data/research/` (unpacked, above), the snapshot folder `longshot/config.py` names, and `data/sources/`.
 

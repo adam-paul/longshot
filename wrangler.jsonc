@@ -1,0 +1,12 @@
+// The host: a Cloudflare Worker that serves dist/ and runs no code. Deployed only by
+// .github/workflows/deploy.yml, on every push to master.
+{
+  "name": "longshot",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./dist",
+    // Serve each file at exactly its built path, as `longshot serve` does: no redirect from /x.html to /x.
+    // "/" is mapped to index.html by dist/_redirects, which the build writes with dist/_headers.
+    "html_handling": "none"
+  }
+}

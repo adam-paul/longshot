@@ -1,0 +1,63 @@
+# The only way the site reaches the host: every push to master, or the Run workflow button.
+# Code comes from the commit; data from the bundle inputs.lock names, in the R2 bucket (tools/pack_inputs.py).
+name: deploy
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_VERSION: "4.169.1"
+  BUCKET: longshot-inputs
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Read inputs.lock
+        id: lock
+        run: |
+          read -r name sum < inputs.lock
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "sum=$sum" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the input bundle
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: r2 object get ${{ env.BUCKET }}/${{ steps.lock.outputs.name }} --file inputs.tar.xz --remote
+
+      - name: Check and unpack it
+        run: |
+          echo "${{ steps.lock.outputs.sum }}  inputs.tar.xz" | sha256sum -c -
+          tar -xJf inputs.tar.xz
+          rm inputs.tar.xz
+
+      - name: Test
+        run: uv run python -m unittest discover -s tests -t .
+
+      - name: Build
+        run: uv run python -m longshot build
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: deploy

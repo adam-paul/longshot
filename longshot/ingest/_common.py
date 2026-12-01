@@ -179,8 +179,19 @@ RESEARCH_SNAPSHOT_FALLBACK = "2026-11-21"
 
 
 def research_retrieved() -> str:
-    """The date the research snapshot under config.RESEARCH was pulled."""
+    """The date the research snapshot under config.RESEARCH was pulled.
+
+    From the archive's file name; where there is no archive (the deploy workflow builds from the bundle
+    tools/pack_inputs.py makes), from the date the bundle carries in data/research/RETRIEVED.
+    """
     dates = sorted(
         d for d in (iso_date(Path(p).name) for p in glob.glob(str(config.DATA / "research-data-*.tar.zst"))) if d
     )
-    return dates[-1] if dates else RESEARCH_SNAPSHOT_FALLBACK
+    if dates:
+        return dates[-1]
+    stamp = config.DATA / "research" / "RETRIEVED"
+    if stamp.is_file():
+        d = iso_date(stamp.read_text(encoding="utf-8").strip())
+        if d:
+            return d
+    return RESEARCH_SNAPSHOT_FALLBACK

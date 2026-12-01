@@ -159,6 +159,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     keep = set(pages) | {dist_dir / assets[k] for k in ("style", "app", "field")}
     keep |= {dist_dir / exported[k] for k in ("field_manifest", "field", "keys")}
     removed = prune(dist_dir, keep)
+    write_host_files(dist_dir, keep)
     say(f"site       {sum(1 for p in pages if p.suffix == '.html'):,} pages, {took()}" + (f"; {removed:,} stale files removed" if removed else ""))
 
     counts = ledger.counts(records)
@@ -209,7 +210,32 @@ def cache_control(path: str) -> str:
     """Files with a hash in their name never change; everything else is checked again each time."""
     name = path.split("?")[0].rsplit("/", 1)[-1]
     hashed = path.startswith(("/static/", "/data/")) and re.fullmatch(r"[a-z]+\.[0-9a-f]{12}\.[a-z]+", name)
-    return "public, max-age=31536000, immutable" if hashed else "no-cache"
+    return IMMUTABLE if hashed else "no-cache"
+
+
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+def host_files(dist_dir: Path, written) -> dict[str, str]:
+    """The host's rules, from the same cache rule `serve` uses, so the live site caches as the local one does.
+
+    _headers: each hashed file the build wrote is cached for a year. Every other file gets the host's default,
+    "public, max-age=0, must-revalidate": checked again on each visit, as `serve` does with no-cache.
+    _redirects: the host serves files at exactly their built paths (wrangler.jsonc, html_handling "none"), so
+    "/" is mapped to index.html here. Neither file is served.
+    """
+    paths = sorted("/" + Path(p).resolve().relative_to(dist_dir).as_posix() for p in written)
+    lines = ["# Written by the build (longshot/__main__.py, host_files). Read by the host, never served."]
+    for p in paths:
+        if cache_control(p) == IMMUTABLE:
+            lines += [p, f"  Cache-Control: {IMMUTABLE}"]
+    return {"_headers": "\n".join(lines) + "\n",
+            "_redirects": "# Written by the build (longshot/__main__.py, host_files).\n/ /index.html 200\n"}
+
+
+def write_host_files(dist_dir: Path, written) -> None:
+    for name, text in host_files(dist_dir, written).items():
+        (dist_dir / name).write_text(text, encoding="utf-8")
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):

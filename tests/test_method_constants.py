@@ -142,10 +142,13 @@ class Shape(unittest.TestCase):
 
     def test_every_file_a_source_names_exists(self):
         missing = set()
+        # data/ may hold only the build's inputs (the deploy workflow's bundle, tools/pack_inputs.py); the
+        # research files the method cites are checked where the whole research archive is unpacked.
+        research = (config.DATA / "research" / "scripts").is_dir()
         for name, d in self.files.items():
             for s in all_strings(d):
                 for m in PATH_RE.findall(s):
-                    if m.startswith("data/") and not config.DATA.exists():
+                    if m.startswith("data/") and not research:
                         continue
                     if not os.path.exists(os.path.join(str(config.ROOT), m)):
                         missing.add(f"{name}: {m}")

@@ -529,6 +529,17 @@ class StaticCase(unittest.TestCase):
         for path in ("/data/field.json", "/index.html", "/", "/a/abc123.html", "/list/observe.html?x=1", "/static/app.js"):
             self.assertEqual(cli.cache_control(path), "no-cache", path)
 
+    def test_the_hosts_rules_follow_the_same_cache_rule(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d).resolve()
+            written = [d / "index.html", d / "a" / "abc123.html", d / "data" / "field.json",
+                       d / "data" / "field.0123456789ab.bin", d / "static" / "app.0123456789ab.js"]
+            files = cli.host_files(d, written)
+        rules = [line for line in files["_headers"].splitlines() if line.startswith("/")]
+        self.assertEqual(rules, ["/data/field.0123456789ab.bin", "/static/app.0123456789ab.js"])
+        self.assertEqual(files["_headers"].count("immutable"), 2)
+        self.assertIn("\n/ /index.html 200\n", files["_redirects"])
+
     def test_the_command_line(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             cli.main([])
