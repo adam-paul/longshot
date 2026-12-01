@@ -28,6 +28,7 @@ from pathlib import Path
 
 from longshot import __main__ as cli
 from longshot import config, contract, ingest, model, shape
+from longshot.site import routes
 from longshot.site import templates as t
 from tests.fixtures import FIXTURES, research_cards_only
 from tests.test_model import diameter, make, period
@@ -176,7 +177,7 @@ class BuildCase(unittest.TestCase):
         self.assertEqual(len(names), len(listed))
 
     def test_the_site_is_whole(self):
-        others = ("index.html", "list/observe.html", "method.html")
+        others = ("index.html", "observe.html", "method.html")
         for name in others:
             self.assertTrue((self.dist / name).is_file(), name)
         self.assertEqual(self.report["pages"], len(self.pages))
@@ -187,7 +188,12 @@ class BuildCase(unittest.TestCase):
             for url in re.findall(r'(?:href|src)="([^"#]+)"', text):
                 if re.match(r"[a-z]+:", url):
                     continue
-                self.assertTrue((page.parent / url).resolve().is_file(), f"{page.name} names {url}")
+                if url.startswith("/"):                     # a site URL: a page's is its file without .html
+                    path = url.split("?")[0]
+                    target = self.dist / (routes.file_for(path) if not Path(path).suffix else path.lstrip("/"))
+                else:
+                    target = page.parent / url
+                self.assertTrue(target.resolve().is_file(), f"{page.name} names {url}")
 
     def test_static_files_carry_their_hash_and_the_app_finds_the_field_script(self):
         static = sorted(p.name for p in (self.dist / "static").iterdir() if p.is_file())
@@ -364,7 +370,7 @@ class BuildCase(unittest.TestCase):
         text = tracking.text(gap=" ")
         self.assertIn("2026-11-27", text)
         self.assertRegex(text, r"JPL NHATS\s*, as of 2026-11-24")
-        observe = (self.dist / "list" / "observe.html").read_text(encoding="utf-8")
+        observe = (self.dist / "observe.html").read_text(encoding="utf-8")
         self.assertIn(f"Data <time>{config.DATA_DATE}</time>", observe)    # the windows' date is the page's data date
 
     # ---- the field file and the pages agree
@@ -538,7 +544,7 @@ class StaticCase(unittest.TestCase):
         rules = [line for line in files["_headers"].splitlines() if line.startswith("/")]
         self.assertEqual(rules, ["/data/field.0123456789ab.bin", "/static/app.0123456789ab.js"])
         self.assertEqual(files["_headers"].count("immutable"), 2)
-        self.assertIn("\n/ /index.html 200\n", files["_redirects"])
+        self.assertIn("\n/list/observe.html /observe 301\n", files["_redirects"])
 
     def test_the_command_line(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

@@ -167,11 +167,11 @@ class SiteTest(unittest.TestCase):
     # ---- the set of pages
 
     def test_pages(self):
-        want = {"index.html", "list/observe.html", "method.html"}     # the record is on ice
+        want = {"index.html", "observe.html", "method.html"}     # the record is on ice
         want |= {f"a/{r.key}.html" for r in sample.RECORDS}
         self.assertEqual(set(self.pages), want)
         # the missions are a filter on the field and its table view, not pages
-        self.assertFalse(any(name.startswith("list/") and "observe" not in name for name in self.pages))
+        self.assertFalse(any(name.startswith("list/") for name in self.pages))
         fonts = sorted(p.relative_to(self.out).as_posix() for p in self.written if p.suffix != ".html")
         self.assertEqual(fonts, ["static/fonts/OFL.txt", "static/fonts/b612-regular.woff2"])
         self.assertEqual(len(self.written), len(want) + 2)
@@ -291,7 +291,8 @@ class SiteTest(unittest.TestCase):
         current = {name: [a.text() for a in tree.root.find("header")[0].find("a", aria_current="page")]
                    for name, tree in self.trees.items()}
         self.assertEqual(current["index.html"], ["Field", "Field"])            # the bar and the phone's menu
-        self.assertEqual(current["list/observe.html"], ["Observe next"] * 2)
+        self.assertEqual(current["observe.html"], ["Observe next"] * 2)
+        self.assertEqual(current["method.html"], ["Method"] * 2)
         self.assertEqual(current["a/s0000001.html"], [])
 
     def test_mission_names_are_never_links(self):
@@ -407,12 +408,12 @@ class SiteTest(unittest.TestCase):
         want = export.readout(sample.RECORDS, method.load())
         links = named.find("a")
         self.assertEqual([(a.attrs["href"], a.attrs["data-key"], a.text()) for a in links],
-                         [(f"a/{r['key']}.html", r["key"], r["name"]) for r in want["named"]])
+                         [(f"/a/{r['key']}", r["key"], r["name"]) for r in want["named"]])
         self.assertFalse(any("km/s" in tr.text() for tr in named.find("tbody")[0].find("tr")))
         # the pipeline's own list wins where the build hands it one
         page = gen.index_page([dataclasses.asdict(r) for r in sample.RECORDS], sample.ASSETS, sample.DATA_DATE, sample.METHOD,
                               {"named": [{"key": "s0000005", "name": "Samplea", "dv": 5.09}]})
-        self.assertIn('<a href="a/s0000005.html" data-key="s0000005">Samplea</a>', page)
+        self.assertIn('<a href="/a/s0000005" data-key="s0000005">Samplea</a>', page)
         self.assertNotIn("Typical", page)
 
     def test_method_counts_every_row_by_state(self):
@@ -458,13 +459,13 @@ class SiteTest(unittest.TestCase):
                              + (["Next observation"] if r.observe else []) + ["Mission viability", "Sources"])
             for a in main.find("nav", cls="toc")[0].find("a"):
                 self.assertEqual(len(main.find(id=a.attrs["href"][1:])), 1)
-            # links inside the liftable element: its own anchors, the outside world, and the method page,
-            # which the readout resolves against the entry's address
+            # links inside the liftable element: its own anchors, the outside world, and the method page at its
+            # site-absolute URL, which works on the entry's page and in the readout alike
             for a in main.find("a"):
                 href = a.attrs["href"]
-                self.assertRegex(href, r"^(#|https?://|\.\./method\.html#)", r.key)
-                if href.startswith("../method.html#"):
-                    self.assertIn(href.split("#")[1], anchors, f"{r.key}: method.html has no such anchor")
+                self.assertRegex(href, r"^(#|https?://|/method#)", r.key)
+                if href.startswith("/method#"):
+                    self.assertIn(href.split("#")[1], anchors, f"{r.key}: the Method page has no such anchor")
                     linked.add(href.split("#")[1])
         # every gate and every rung names where its fixed figures come from
         self.assertLessEqual({"g-surface-findable", "g-surface-size", "g-surface-spin", "g-capture-size",
@@ -1112,7 +1113,7 @@ class SiteTest(unittest.TestCase):
     # ---- the observe list, the record, the method
 
     def test_observe_list(self):
-        root = self.trees["list/observe.html"].root
+        root = self.trees["observe.html"].root
         rows = [tr for tr in root.find("tbody")[0].find("tr") if "tier" not in tr.classes]
         want = [r.designation for r in observe.ranked([r for r in sample.RECORDS if r.observe])]
         self.assertEqual(sorted(want), ["2099 AA37", "2099 HT", "2099 NJ", "2099 OB5"])
@@ -1207,7 +1208,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(want[0], "2099 OB5")                        # earliest window; the key breaks the tie with AA37
         with tempfile.TemporaryDirectory() as d:
             gen.write_site(recs, sample.SOURCES, d, sample.ASSETS)
-            body = parse((Path(d) / "list" / "observe.html").read_text(encoding="utf-8")).root.find("tbody")[0]
+            body = parse((Path(d) / "observe.html").read_text(encoding="utf-8")).root.find("tbody")[0]
             rows = [tr for tr in body.find("tr") if not tr.classes & {"tier", "run"}]
             self.assertEqual([tr.find("a")[0].text() for tr in rows], want)
             self.assertEqual([tr.find("td")[0].text() for tr in rows], ["1", "2", "3", "4"])

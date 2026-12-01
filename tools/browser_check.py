@@ -40,7 +40,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT))
 from make_synthetic_field import read_field  # noqa: E402  the field file's reader, beside this tool
+from longshot.site import routes  # noqa: E402  the site's URLs, answered as the host answers them
 
 
 def chrome():
@@ -61,7 +63,7 @@ SOFTWARE = ("swiftshader", "llvmpipe", "software")
 
 # ---- a static server that remembers what it sent --------------------------------
 
-class Handler(http.server.SimpleHTTPRequestHandler):
+class Handler(routes.CleanHandler):
     sent: list  # (path, status, bytes), set per server
 
     def log_message(self, *args):
@@ -76,6 +78,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def send_error(self, code, message=None, explain=None):
         self.sent.append((self.path, code, 0))
         super().send_error(code, message, explain)
+
+
+def local(path):
+    """The file under the site that answered `path`: a page's clean URL is its .html file (routes.file_for)."""
+    path = path.split("?")[0].split("#")[0]
+    return routes.file_for(path) if not Path(path).suffix else path.lstrip("/")
 
 
 def serve(directory):
@@ -384,7 +392,7 @@ def run(args):
         server, sent = serve(site)
         base = f"http://127.0.0.1:{server.server_address[1]}/"
         browser.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": args.dpr, "mobile": False})
-        browser.send("Page.navigate", {"url": base + "index.html"})
+        browser.send("Page.navigate", {"url": base})
         ready = browser.until("!!window.longshot && !!longshot.field && !!longshot.keys", 30)
         facts = browser.js(FACTS) if ready else None
         software = bool(facts) and any(s in facts["renderer"].lower() for s in SOFTWARE)
@@ -409,7 +417,7 @@ def run(args):
     first = list(sent)
     report["first_screen"] = {
         "requests": [{"path": p, "status": s, "bytes": b,
-                      "gzip": len(gzip.compress((site / p.split("?")[0].lstrip("/")).read_bytes(), 6)) if s == 200 else 0}
+                      "gzip": len(gzip.compress((site / local(p)).read_bytes(), 6)) if s == 200 else 0}
                      for p, s, b in first],
     }
     report["first_screen"]["bytes"] = sum(r["bytes"] for r in report["first_screen"]["requests"])
@@ -725,7 +733,7 @@ def run(args):
         if named:
             path = browser.js("location.pathname")
             browser.click(named[0], named[1])
-            key = re.search(r"a/([^/]+)\.html", named[2]).group(1)
+            key = re.search(r"/a/([^/?#]+)", named[2]).group(1)
             checks["an index row selects its asteroid in place"] = browser.until(
                 f"location.pathname === {q(path)} && location.search.includes('a={key}') && {SELECTED}", 10)
             if len(entries) > 1:
@@ -782,10 +790,10 @@ def run(args):
             checks["an asteroid with no rock is found by search and opens in the readout"] = (
                 got["opened"] == loose[0][0] and "no brightness on file" in got["msg"] and got["shown"] == 0 and got["readout"])
         # a shared link opens on its summary, mission and ceiling
-        browser.send("Page.navigate", {"url": f"{base}index.html?a={keys[i][0]}&m=capture&dv=9"})
+        browser.send("Page.navigate", {"url": f"{base}?a={keys[i][0]}&m=capture&dv=9"})
         checks["a shared link restores the summary, mission and ceiling"] = browser.until(
             f"window.longshot && longshot.field.sel === {i} && longshot.field.mission === 'capture' && longshot.state.dv === 9 && {SELECTED}", 20)
-        browser.send("Page.navigate", {"url": base + "index.html"})
+        browser.send("Page.navigate", {"url": base})
         browser.until("!!window.longshot && !!longshot.keys", 20)
     else:
         skipped.append("selection: the site has no entry pages")
@@ -855,14 +863,14 @@ def run(args):
         browser.js("document.activeElement?.blur()")
         browser.key("Escape", vk=27)
         browser.js(SET % (q("q"), q("")))
-    browser.send("Page.navigate", {"url": f"{base}index.html?view=table&sort=-size&page=2&m=surface"})
+    browser.send("Page.navigate", {"url": f"{base}?view=table&sort=-size&page=2&m=surface"})
     checks["a shared link restores the table, its sort and its page"] = browser.until(
         "window.longshot && !!longshot.keys && document.querySelector('#table .pager output')?.value.startsWith('Rows 51–')"
         " && document.querySelector('#table th[aria-sort=descending] [data-sort=size]') !== null", 20)
     browser.js(SET % (q("view"), q("chart")))
     settle()
     checks["Chart brings the field back"] = browser.js("!document.querySelector('#plot').hidden && document.querySelector('#table').hidden && longshot.field.w > 0")
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     browser.until("!!window.longshot && !!longshot.keys", 20)
 
     # ---- keyboard: Shift and an arrow move between rocks, Enter opens one
@@ -1072,7 +1080,7 @@ def run(args):
     # ---- a phone: the page scrolls past the chart at home; a tap selects; a pinch zooms; then a finger pans
     browser.send("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True})
     browser.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     if browser.until("!!window.longshot && !!longshot.keys", 30):
         settle(0.3)
         checks["at phone width nothing scrolls sideways"] = browser.js("document.documentElement.scrollWidth <= 390")
@@ -1116,7 +1124,7 @@ def run(args):
         checks["two fingers spread zoom in, and then one finger pans"] = (
             pinched[2] > 1.5 and panned[2] == pinched[2] and panned[:2] != pinched[:2] and not browser.js("longshot.state.a"))
         shot("phone-zoomed")
-        browser.send("Page.navigate", {"url": base + "index.html?view=table"})
+        browser.send("Page.navigate", {"url": base + "?view=table"})
         browser.until("!!window.longshot && !!longshot.keys", 20)
         settle(0.3)
         checks["the table at phone width keeps to the screen"] = browser.js("document.documentElement.scrollWidth <= 390") and browser.js(TABLE)["rows"] > 0
@@ -1131,7 +1139,7 @@ def run(args):
         url, _, at = spec.partition("@")
         w, h = (int(v) for v in at.split("x")) if at else (width, height)
         browser.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": args.dpr, "mobile": w < 600})
-        browser.send("Page.navigate", {"url": base + url})
+        browser.send("Page.navigate", {"url": base + url.lstrip("/")})
         browser.until("document.readyState === 'complete'", 20)
         field_page = browser.js("!!document.querySelector('#field')")
         if field_page:
@@ -1143,15 +1151,15 @@ def run(args):
     browser.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": args.dpr, "mobile": False})
 
     # ---- the rules a browser can read off the page: two text inks everywhere, the surface's words on the front page
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     browser.until("!!window.longshot && !!longshot.keys", 20)
     settle(0.3)
     home_text = browser.js(WORDS)
     checks["the front page shows its data date"] = manifest["data_date"] in home_text
-    others = [p for p in ([f"a/{keys[entries[0]][0]}.html"] if entries else []) + [f"a/{loose[0][0]}.html"] * bool(loose)
-              + ["list/observe.html", "method.html"] if (site / p).exists()]
+    others = [u for u in ([routes.entry(keys[entries[0]][0])] if entries else []) + [routes.entry(loose[0][0])] * bool(loose)
+              + [routes.OBSERVE, routes.METHOD] if (site / routes.file_for(u)).exists()]
     for page in others:
-        browser.send("Page.navigate", {"url": base + page})
+        browser.send("Page.navigate", {"url": base + page.lstrip("/")})
         browser.until("document.readyState === 'complete'", 20)
         settle(0.2)
         inks[page] = browser.js(INKS)
@@ -1161,7 +1169,7 @@ def run(args):
     retired = {state: sorted({m.group(0) for r in RETIRED for m in re.finditer(r, text, re.I)}) for state, text in said.items()}
     report["retired_words"] = {state: words for state, words in retired.items() if words}
     checks["the front page speaks the surface's words only (measured, estimated, viability, diameter, Δv)"] = not report["retired_words"]
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     browser.until("!!window.longshot && !!longshot.keys", 20)
 
     # every page opened so far. Tool noise: the bench reads pixels back; a site with entry pages for only some rocks (the synthetic one) 404s on the rest
@@ -1172,7 +1180,7 @@ def run(args):
 
     # the keys file does not load: the chart stays, the tip gives what the field file has, and the search box says why it is off
     browser.send("Network.setBlockedURLs", {"urls": ["*/data/keys.*"]})
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     started = browser.until("!!window.longshot", 30)
     nameless = report["keys_blocked"] = browser.js("""(() => { const q = document.querySelector('#controls').elements.q;
         return { has_field: document.documentElement.classList.contains('has-field'), canvas: !document.querySelector('#field').hidden,
@@ -1185,7 +1193,7 @@ def run(args):
 
     # a browser without WebGL2 says so, and the table still lists every asteroid
     browser.send("Page.addScriptToEvaluateOnNewDocument", {"source": "HTMLCanvasElement.prototype.getContext = () => null;"})
-    browser.send("Page.navigate", {"url": base + "index.html"})
+    browser.send("Page.navigate", {"url": base})
     browser.until("document.readyState === 'complete' && !!window.longshot && !!longshot.keys", 15)
     note = report["no_webgl2_line"] = browser.js("document.querySelector('#plot .plot-note')?.textContent || ''")
     t = browser.js(TABLE) if note else {}
@@ -1209,7 +1217,7 @@ def main(argv=None):
     ap.add_argument("--chrome", default=chrome(), help="headless Chromium (default: LONGSHOT_CHROME, else the newest in Playwright's cache)")
     ap.add_argument("--json", action="store_true", help="print the whole report as JSON")
     ap.add_argument("--shot", action="append", metavar="PATH[@WxH]",
-                    help="also screenshot this page of the site, e.g. a/abc123.html or 'index.html?m=surface@390x844'; repeatable")
+                    help="also screenshot this page of the site, e.g. a/abc123, observe or '?m=surface@390x844'; repeatable")
     ap.add_argument("--shot-height", type=int, default=5000, help="most px of a page's height in a --shot (default 5000)")
     args = ap.parse_args(argv)
     args.label = args.label or Path(args.site).resolve().name

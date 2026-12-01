@@ -24,6 +24,7 @@ from longshot import draws as draws_mod
 from longshot import ledger as ledger_mod
 from longshot import method as method_mod
 from longshot import shape as shape_mod
+from longshot.site import routes
 
 SITE = "longshot"
 
@@ -72,7 +73,6 @@ VIABILITY = "Mission viability"
 _MISSIONS = method_mod.load().missions
 MISSION_LABELS = {mid: _MISSIONS[mid]["label"] for mid in _MISSIONS["order"]}
 MISSION_SUMMARIES = {mid: _MISSIONS[mid].get("summary", "") for mid in _MISSIONS["order"]}
-METHOD_PAGE = "method.html"
 RUNG_LABELS = {
     "found_again": "Finding it again", "reached": "Reaching it",
     "workable": "Working on it", "anything_in_it": "Finding anything in it",
@@ -1161,11 +1161,11 @@ def row(row_id: str, rw: dict, summary: dict, sources: dict, implied: bool = Fal
 # ---------------------------------------------------------------- the sections under the rows
 
 def method_link(anchor: str, text: str) -> str:
-    """A link from an entry to where method.html gives the threshold or input behind `text` (already escaped).
+    """A link from an entry to where the Method page gives the threshold or input behind `text` (already escaped).
 
-    Relative to a/: the readout resolves an entry's links against the entry's own address.
+    Site-absolute, so it works on the entry's page and inside the field's readout alike.
     """
-    return f'<a href="../{METHOD_PAGE}#{esc(anchor)}">{text}</a>'
+    return f'<a href="{routes.METHOD}#{esc(anchor)}">{text}</a>'
 
 
 def ladder(rungs: list) -> str:
@@ -1760,9 +1760,9 @@ def _sections(toc: str, heads, bodies) -> str:
 # ---------------------------------------------------------------- the page shell
 
 NAV = (
-    ("index.html", "Field"),
-    ("list/observe.html", "Observe next"),
-    (METHOD_PAGE, "Method"),
+    (routes.FIELD, "Field"),
+    (routes.OBSERVE, "Observe next"),
+    (routes.METHOD, "Method"),
 )
 ICON = '<link rel="icon" href="data:,">\n'      # no favicon: without this a browser asks for one and gets a 404
 FONT = "static/fonts/b612-regular.woff2"        # site-root relative; style.css names it as fonts/b612-regular.woff2
@@ -1790,7 +1790,7 @@ def header(depth: int, data_date: str, current: str = "") -> str:
     items = "".join(
         '<li><a href="{}"{}>{}</a></li>'.format(rel(href, depth), ' aria-current="page"' if href == current else "", word)
         for href, word in NAV)
-    return (f'<header class="site"><a class="mark" href="{rel("index.html", depth)}">{rock_mark()}{SITE}</a>'
+    return (f'<header class="site"><a class="mark" href="{routes.FIELD}">{rock_mark()}{SITE}</a>'
             f'<span class="proto">prototype</span><nav aria-label="Site"><ul>{items}</ul></nav>'
             f'<p class="date">Data {date(data_date)}</p>'
             f'<details class="menu"><summary>Menu</summary><nav aria-label="Site menu"><ul>{items}</ul></nav></details>'

@@ -39,7 +39,9 @@ const sig2 = v => {
   const d = 1 - Math.floor(Math.log10(Math.abs(v))), r = Math.round(v * 10 ** d) / 10 ** d;
   return d > 0 ? r.toFixed(d) : count(Math.round(r));
 };
-const entryUrl = key => new URL(`a/${encodeURIComponent(key)}.html`, document.baseURI);
+// An entry's URL (longshot/site/routes.py): /a/<key>, written to a/<key>.html.
+const entryPath = key => `/a/${encodeURIComponent(key)}`;
+const entryUrl = key => new URL(entryPath(key), location.origin);
 const k = s => `<span class="k">${s}</span>`;                          // apparatus words: a label beside its value
 
 // ---- the marks: one set for the legend and the table; style.css draws each (.g-measured ...) ----
@@ -467,7 +469,7 @@ function renderTable() {
     const row = rowOf(r), key = keyOf(r), dv = dvOf(r);
     h += `<tr data-k="${esc(key)}"${key && key === S.a ? ' class="sel"' : ''}>`;
     for (const c of cs) {
-      if (c === 'ast') h += `<td class="ast">${row ? `<a href="a/${encodeURIComponent(key)}.html">${esc(row[2] || row[1])}</a>${row[2] ? `<span class="nm">${esc(row[1])}</span>` : ''}` : ''}</td>`;
+      if (c === 'ast') h += `<td class="ast">${row ? `<a href="${entryPath(key)}">${esc(row[2] || row[1])}</a>${row[2] ? `<span class="nm">${esc(row[1])}</span>` : ''}` : ''}</td>`;
       else if (c === 'dv') h += `<td class="num dvc${isNaN(dv) ? ' none' : ''}" data-l="${TCOLS.dv.h}">${isNaN(dv) ? 'not on file' : dv.toFixed(3)}</td>`;
       else if (c === 'size') h += `<td class="num szc" data-l="${TCOLS.size.h}">${sizeCell(r)}</td>`;
       else h += `<td class="mis" data-l="${esc(TCOLS[c].card)}">${TCOLS[c].gate ? gateCell(r, TCOLS[c].gate) : missionCell(r, c)}</td>`;
@@ -545,7 +547,7 @@ function loadEntry(key) {
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     const main = doc.getElementById('entry'), summary = main?.querySelector('#summary');
     if (!summary) throw new Error('no summary');
-    for (const at of ['href', 'src']) {                                   // the page's links are relative to a/, and its anchors are its own
+    for (const at of ['href', 'src']) {                                   // resolved against the entry's own address, and its anchors are its own
       for (const el of summary.querySelectorAll(`[${at}]`)) el.setAttribute(at, new URL(el.getAttribute(at), url).href);
     }
     for (const h of summary.querySelectorAll('h1')) {                     // the page's heading is the readout's second level
@@ -666,7 +668,7 @@ function itemHtml(k) {
   if (it.h) return `<div class="isec" role="listitem"><span role="heading" aria-level="3" class="isec-h">${sectionHead(it.h, it.c)}</span></div>`;
   const r = it.r, row = keys[r];
   return `<div class="ir${field && r === field.hot ? ' hot' : ''}${r === sel ? ' sel' : ''}" role="listitem" aria-setsize="${it.c}" ` +
-    `aria-posinset="${it.p}" data-i="${r}"><a href="a/${encodeURIComponent(row[0])}.html"><span class="nm">${esc(row[2] || row[1])}</span>` +
+    `aria-posinset="${it.p}" data-i="${r}"><a href="${entryPath(row[0])}"><span class="nm">${esc(row[2] || row[1])}</span>` +
     `<span class="vh">, Δv </span><span class="num">${cols.dv[r].toFixed(3)}</span><span class="vh"> km/s</span></a></div>`;
 }
 function renderIndex() {
@@ -897,7 +899,7 @@ function listen() {
   document.addEventListener('click', e => {
     const a = e.target.closest?.('a[href]');
     if (!a || a.hasAttribute('data-open') || a.origin !== location.origin || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const hit = a.pathname.match(/\/a\/([^/]+)\.html$/), key = hit && decodeURIComponent(hit[1]);
+    const hit = a.pathname.match(/^\/a\/([^/.]+)(?:\.html)?$/), key = hit && decodeURIComponent(hit[1]);
     if (!key || (index && !index.has(key)) || a.hash) return;
     e.preventDefault();
     if (!S.a) a.focus({ preventScroll: true });                        // a click does not focus a link everywhere: Close comes back here

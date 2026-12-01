@@ -24,11 +24,12 @@ import time
 from pathlib import Path
 
 from longshot import config
+from longshot.site import routes
 
 STATIC = Path(__file__).resolve().parent / "site" / "static"
 FIELD_IMPORT = "'./field.js'"           # the one import in app.js; rewritten to the hashed name
 # What a build owns under dist/: anything else found in these places is removed.
-OWNED_DIRS = ("a", "list", "data", "static")
+OWNED_DIRS = ("a", "list", "data", "static")   # list/: Observe next until 2026-11-30, kept so a build clears it
 OWNED_TOP = "*.html"
 
 
@@ -217,20 +218,18 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 def host_files(dist_dir: Path, written) -> dict[str, str]:
-    """The host's rules, from the same cache rule `serve` uses, so the live site caches as the local one does.
+    """The host's rules, from the same rules `serve` follows, so the live site answers as the local one does.
 
-    _headers: each hashed file the build wrote is cached for a year. Every other file gets the host's default,
-    "public, max-age=0, must-revalidate": checked again on each visit, as `serve` does with no-cache.
-    _redirects: the host serves files at exactly their built paths (wrangler.jsonc, html_handling "none"), so
-    "/" is mapped to index.html here. Neither file is served.
+    _headers: each hashed file the build wrote is cached for a year (cache_control). Every other file gets the
+    host's default, "public, max-age=0, must-revalidate": checked again on each visit, as `serve` does with
+    no-cache. _redirects: the addresses that moved (longshot/site/routes.py). Neither file is served.
     """
     paths = sorted("/" + Path(p).resolve().relative_to(dist_dir).as_posix() for p in written)
     lines = ["# Written by the build (longshot/__main__.py, host_files). Read by the host, never served."]
     for p in paths:
         if cache_control(p) == IMMUTABLE:
             lines += [p, f"  Cache-Control: {IMMUTABLE}"]
-    return {"_headers": "\n".join(lines) + "\n",
-            "_redirects": "# Written by the build (longshot/__main__.py, host_files).\n/ /index.html 200\n"}
+    return {"_headers": "\n".join(lines) + "\n", "_redirects": routes.redirects()}
 
 
 def write_host_files(dist_dir: Path, written) -> None:
@@ -238,7 +237,9 @@ def write_host_files(dist_dir: Path, written) -> None:
         (dist_dir / name).write_text(text, encoding="utf-8")
 
 
-class _Handler(http.server.SimpleHTTPRequestHandler):
+class _Handler(routes.CleanHandler):
+    """The site's URLs as the host answers them (longshot/site/routes.py), with the same cache rule."""
+
     def end_headers(self):
         self.send_header("Cache-Control", cache_control(self.path))
         super().end_headers()

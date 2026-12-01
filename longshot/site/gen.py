@@ -11,11 +11,11 @@ assets       site-root-relative URLs: {"style", "app", "field_manifest"}, and op
 tables       the method files (longshot.method.Method); read from method/v0_1 when not given
 
 The generator computes no probability. It counts, sorts and formats. The order of
-list/observe.html has its home elsewhere and is taken from there (observe.ranked).
-Every source is cited once, on method.html; an entry names the source beside each value.
+Observe next has its home elsewhere and is taken from there (observe.ranked).
+Every source is cited once, on the Method page; an entry names the source beside each value.
 
-Pages: index.html (the field, with the named asteroids and the counts for readers without
-scripts), a/<key>.html, list/observe.html, method.html. (The record of the site's own predictions is on
+Pages, by URL and file (longshot/site/routes.py): / in index.html (the field, with the named asteroids and the
+counts for readers without scripts), /a/<key> in a/<key>.html, /observe in observe.html, /method in method.html. (The record of the site's own predictions is on
 ice: Linear CAP-33.) The two missions are a
 filter on the field and its table view, not pages.
 """
@@ -36,6 +36,7 @@ from longshot.ingest import nhats as nhats_mod
 
 from longshot.types import Fact, ObjectRecord, Row
 
+from . import routes
 from . import templates as t
 
 
@@ -165,7 +166,7 @@ def counts_table(recs: list) -> str:
 def _named_item(r: dict, words: str) -> str:
     """One row of the readout's table: {key, dv} from export.readout, linked to its entry."""
     dv = r.get("dv")
-    return (f'<tr><td><a href="a/{r["key"]}.html" data-key="{r["key"]}">{t.esc(words)}</a></td>'
+    return (f'<tr><td><a href="{routes.entry(r["key"])}" data-key="{r["key"]}">{t.esc(words)}</a></td>'
             f'<td class="num">{f"{dv:.3f}" if dv is not None else ""}</td></tr>')
 
 
@@ -193,7 +194,7 @@ def index_page(recs, assets, data_date, method, readout=None) -> str:
     dv = f'<abbr title="{t.esc(t.DV_TITLE)}">Δv</abbr>'
     body = (
         '<main class="app" id="app">\n'
-        '<form class="strip" id="controls" action="index.html" method="get" onsubmit="return false">'
+        '<form class="strip" id="controls" action="/" method="get" onsubmit="return false">'
         '<div class="ctl view" role="radiogroup" aria-labelledby="l-view"><span class="lab" id="l-view">View</span>'
         f'<div class="seg">{seg("view", (("chart", "Chart"), ("table", "Table")))}</div></div>'
         '<div class="ctl mission" role="radiogroup" aria-labelledby="l-m"><span class="lab" id="l-m">Mission type</span>'
@@ -231,7 +232,7 @@ def index_page(recs, assets, data_date, method, readout=None) -> str:
     return (
         t.head(t.SITE, assets, 0, extra)
         + '<body data-page="field">\n'
-        + t.header(0, data_date, "index.html")
+        + t.header(0, data_date, routes.FIELD)
         + body + "\n"
         + t.footer(0, data_date, method)        # on a phone the header has no room for the date
         + f'<script type="module" src="{t.esc(assets["app"])}"></script>\n'
@@ -328,7 +329,7 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
             peak = peak or "none listed"
         # no per-cell labels: style.css names each column on a phone (.ltbl.obs td:nth-child)
         rows.append(
-            f'<tr><td class="num rank">{i}</td><td class="ast"><a href="../a/{r["key"]}.html">{t.esc(r["designation"])}</a>{name}</td>'
+            f'<tr><td class="num rank">{i}</td><td class="ast"><a href="{routes.entry(r["key"])}">{t.esc(r["designation"])}</a>{name}</td>'
             f'<td class="num">{f"{dv:.3f}" if dv is not None else ""}</td>{size_cell(r, sources)}'
             f'<td>{t.esc(mission)}</td><td>{t.esc(measure)}</td><td>{t.esc(cond)}</td>'
             f'<td class="tel">{scope}</td><td class="num">{start}</td><td class="num">{end}</td>'
@@ -365,8 +366,8 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
         f'<p class="olead"><span class="tot"><span class="n">{t.count(len(ranked))}</span> asteroids</span>{groups}</p>'
         f'<p class="okey">{key}</p>'
         f'{t.define(table)}</main>')
-    return t.page(title=f"Observe next | {t.SITE}", body=body, kind="list", depth=1,
-                  assets=assets, data_date=data_date, method=method, current="list/observe.html")
+    return t.page(title=f"Observe next | {t.SITE}", body=body, kind="list", depth=0,
+                  assets=assets, data_date=data_date, method=method, current=routes.OBSERVE)
 
 
 NUM = ' class="num"'
@@ -904,7 +905,7 @@ def method_page(recs, sources, assets, data_date, method, tables=None) -> str:
             f'<div class="body"><nav class="toc" aria-label="On this page"><ul>{toc}</ul></nav>'
             f'<div class="secs">{t.define(secs, METHOD_TERMS)}</div></div></main>')
     return t.page(title=f"Method | {t.SITE}", body=body, kind="method", depth=0, assets=assets,
-                  data_date=data_date, method=method, current=t.METHOD_PAGE)
+                  data_date=data_date, method=method, current=routes.METHOD)
 
 
 # ---------------------------------------------------------------- entry point
@@ -939,12 +940,12 @@ def write_site(records, sources, out_dir, assets, *, data_date=None, method=None
 
     out = Path(out_dir)
     readout = assets.get("readout") or export_mod.readout([_record(r) for r in recs], tables)
-    pages = [("index.html", index_page(recs, assets, data_date, method, readout))]
-    pages += [(f"a/{r['key']}.html", entry_page(r, srcs, assets, data_date, method, observations, gates))
+    pages = [(routes.file_for(routes.FIELD), index_page(recs, assets, data_date, method, readout))]
+    pages += [(routes.file_for(routes.entry(r["key"])), entry_page(r, srcs, assets, data_date, method, observations, gates))
               for r in sorted(recs, key=lambda r: r["key"])]
     pages += [
-        ("list/observe.html", observe_page(recs, srcs, assets, data_date, method, observations, tables)),
-        (t.METHOD_PAGE, method_page(recs, srcs, assets, data_date, method, tables)),
+        (routes.file_for(routes.OBSERVE), observe_page(recs, srcs, assets, data_date, method, observations, tables)),
+        (routes.file_for(routes.METHOD), method_page(recs, srcs, assets, data_date, method, tables)),
     ]
     written = []
     for name, text in pages:

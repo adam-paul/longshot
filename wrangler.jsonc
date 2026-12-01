@@ -13,8 +13,8 @@
   "preview_urls": false,
   "assets": {
     "directory": "./dist",
-    // Serve each file at exactly its built path, as `longshot serve` does: no redirect from /x.html to /x.
-    // "/" is mapped to index.html by dist/_redirects, which the build writes with dist/_headers.
-    "html_handling": "none"
+    // Clean URLs (longshot/site/routes.py): /x is served from x.html, and /x.html and /index.html redirect
+    // to /x and /. dist/_redirects, which the build writes with dist/_headers, holds the addresses that moved.
+    "html_handling": "auto-trailing-slash"
   }
 }
