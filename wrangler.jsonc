@@ -3,6 +3,11 @@
 {
   "name": "longshot",
   "compatibility_date": "2026-11-30",
+  // The site's addresses. Each deploy attaches them, creating the DNS record and certificate.
+  "routes": [
+    { "pattern": "longshot.rocks", "custom_domain": true },
+    { "pattern": "www.longshot.rocks", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./dist",
     // Serve each file at exactly its built path, as `longshot serve` does: no redirect from /x.html to /x.
