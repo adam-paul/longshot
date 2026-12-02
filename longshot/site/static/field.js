@@ -529,6 +529,15 @@ export class Field {
     };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
+    // A pinch is the chart's from its first frame to its last. touch-action is fixed when a gesture begins, and at
+    // home it is pan-y, so one finger scrolls the page past the chart. Without this, a phone takes a pinch over
+    // part-way: the fingers' vertical drift starts a page scroll (or the browser's own zoom), our pointers are
+    // cancelled, and the page moves instead of the chart. Two fingers or more on the chart: the browser does nothing
+    // with them. Safari's own pinch comes as gesture events, which touch-action does not stop.
+    const ours = e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); };
+    c.addEventListener('touchstart', ours, { passive: false });
+    c.addEventListener('touchmove', ours, { passive: false });
+    for (const kind of ['gesturestart', 'gesturechange']) c.addEventListener(kind, e => e.preventDefault());
     // The click that follows a tap lands on whatever the pick put under the finger: it is not a second press.
     addEventListener('click', e => {
       if (e.timeStamp - tapped > 500) return;

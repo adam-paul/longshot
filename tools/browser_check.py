@@ -1107,6 +1107,30 @@ def run(args):
         browser.js(f"scrollBy(0, {top} - 100)")
         settle()
         r = browser.js("(() => { const r = longshot.field.canvas.getBoundingClientRect(), f = longshot.field; return [r.left + f.M.l + f.pw / 2, r.top + f.M.t + f.ph / 2]; })()")
+        # At home the chart lets one finger scroll the page (pan-y), and a phone fixes that when a gesture starts, so
+        # it would take a pinch over part-way (a scroll from the fingers' vertical drift). The chart cancels the
+        # default of any touch with two fingers or more, and of none with one. Emulated touches never hand a gesture
+        # to the browser's scrolling, so this is checked on the listener itself.
+        kept = browser.js("""(() => { const c = longshot.field.canvas, t = i => new Touch({identifier: i, target: c, clientX: 50 + 20 * i, clientY: 50});
+            const two = new TouchEvent('touchmove', {touches: [t(1), t(2)], cancelable: true, bubbles: true}),
+                  one = new TouchEvent('touchmove', {touches: [t(1)], cancelable: true, bubbles: true});
+            c.dispatchEvent(two); c.dispatchEvent(one); return [two.defaultPrevented, one.defaultPrevented]; })()""")
+        checks["a pinch is the chart's alone; one finger still scrolls the page"] = kept == [True, False]
+        # a pinch as fingers make one: the two move apart on a slant, so the spread is partly vertical
+        home, scrolled = browser.js(VIEW), browser.js("scrollY")
+        a, b = (r[0] - 25, r[1] - 25), (r[0] + 25, r[1] + 25)
+        browser.touch("touchStart", a, b)
+        for step in range(8, 72, 8):
+            browser.touch("touchMove", (a[0] - step * 0.6, a[1] - step), (b[0] + step * 0.6, b[1] + step))
+        browser.touch("touchEnd")
+        settle()
+        slanted = browser.js(VIEW)
+        report["phone_slanted_pinch"] = {"home": home, "after": slanted, "scroll": [scrolled, browser.js("scrollY")],
+                                         "scale": browser.js("visualViewport.scale")}
+        checks["a slanted pinch at home zooms the chart all the way, and the page neither scrolls nor zooms"] = (
+            home[2] <= 1.001 and slanted[2] > 2.5 and browser.js("scrollY") == scrolled and browser.js("visualViewport.scale") == 1)
+        browser.js("longshot.field.home ? longshot.field.home() : null")
+        settle()
         a, b = (r[0] - 40, r[1]), (r[0] + 40, r[1])
         browser.touch("touchStart", a, b)
         for step in (20, 40, 60):
