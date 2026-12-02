@@ -11,7 +11,7 @@
 # quality: how it was measured, in a few words. For a class, start with "Spec" (a spectrum) or "Phot" (colours).
 
 schema = 1
-edition = "2026-11-25"          # the day this file was last changed
+edition = "2026-12-01"          # the day this file was last changed
 
 [[claim]]
 designation = "2022 OB5"
@@ -57,3 +57,33 @@ citation = "Sharkey et al. 2026, arXiv:2606.24017"
 verified_in = "docs/research/verify-capability.md"
 verified_passage = '"rotation period of 27.9 minutes" (JWST, February 2026)'
 also_in = "the same row, 18, marked Confirmed at the primary source"
+
+[[claim]]
+designation = "2016 HO3"
+prop = "taxonomy"
+value = "Sqw"
+quality = "Spec NIR, band centre 1.001 ± 0.028 µm: LL chondrite, heavily space weathered"
+citation = "Zhang et al. 2026, arXiv:2603.28102"
+verified_in = "docs/research/ground-truth.md"
+verified_passage = 'none in SBDB; "Sqw" in Zhang 2026'
+also_in = "docs/research/source-prior.md, Kamo'oalewa: 'band centre 1.001 +/- 0.028 micron, LL-chondrite composition with heavy space weathering' [V abstracts]; replaces Reddy et al. 2017's class S (a conference abstract) as the class the row rests on"
+
+[[claim]]
+designation = "2008 TC3"
+prop = "diameter_m"
+value = 4.1
+unit = "m"
+citation = "Jenniskens et al. 2009, Nature 458, 485"
+verified_in = "docs/research/ground-truth.md"
+verified_passage = "2008 TC3 | 2008-10-07 02:45:40 | Mt. Lemmon | 30.72 | 575 | 4.1 m"
+also_in = "the same row: the meteorites, 'polymict ureilite plus other lithologies [V]'"
+
+[[claim]]
+designation = "2008 TC3"
+prop = "taxonomy"
+value = "F"
+quality = "Spec VIS, 554–995 nm, flat"
+citation = "Jenniskens et al. 2009, Nature 458, 485"
+verified_in = "docs/research/ground-truth.md"
+verified_passage = "Reflectance spectrum 554 to 995 nm (WHT/ISIS), flat, F-class"
+also_in = "the same row: the Almahata Sitta meteorites, a polymict ureilite"

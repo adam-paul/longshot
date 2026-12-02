@@ -721,8 +721,8 @@ class BuiltLedgerCase(unittest.TestCase):
             self.assertEqual(sum(table[row].values()), n)
         self.assertEqual(table["reach"]["measured"], n)
         # docs/research/verify-coverage.md: 197 reachable asteroids have a size on file. One (2010 NU71) is wrong,
-        # 13 are Spitzer fits under signal-to-noise 5 with no other size, and one more (Kamoʻoalewa) is hand-entered.
-        self.assertEqual(table["size"]["measured"], 184)
+        # 13 are Spitzer fits under signal-to-noise 5 with no other size, and two more (Kamoʻoalewa, 2008 TC3) are hand-entered.
+        self.assertEqual(table["size"]["measured"], 185)       # 2008 TC3, from Jenniskens et al. 2009 (registry/curated.toml)
         self.assertEqual(table["spin"]["limit"], 11)
         self.assertIn(str(n), ledger.format_counts(self.records).splitlines()[0])
 

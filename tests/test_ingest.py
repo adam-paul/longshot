@@ -121,7 +121,7 @@ class LoadedCase(unittest.TestCase):
         self.assertEqual(s["pravec"].retrieved, "2026-11-24")      # from the file name
         self.assertEqual(s["lcdb"].edition, "2023-10-01")          # "GENERATED: Oct 01, 2023"
         self.assertEqual(s["spitzer"].edition, "2019-11-30")       # the latest midtime
-        self.assertEqual(s["curated"].edition, "2026-11-25")       # registry/curated.toml, its own edition line
+        self.assertEqual(s["curated"].edition, "2026-12-01")       # registry/curated.toml, its own edition line
 
     # -- nhats ---------------------------------------------------------
 
