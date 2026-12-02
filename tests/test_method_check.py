@@ -135,11 +135,11 @@ class Bite(unittest.TestCase):
     def test_an_undated_universal_negative(self):
         st = next(s for s in self.m["value"]["statement"] if s["id"] == "water_market")
         st["template"] = "Nobody buys water in orbit."
-        self.assertTrue(any("we found" in f for f in run(mc.check_ladder, self.m)))
+        self.assertTrue(any("is hedged" in f for f in run(mc.check_ladder, self.m)))
         m2 = copy.deepcopy(mc.load_all())
         gate = next(g for g in m2["missions"]["surface"]["gates"] if g["id"] == "spin")
         gate["caveat"] = "No spacecraft has touched an asteroid turning faster than once in about 4 h."
-        self.assertTrue(any("we found" in f for f in run(mc.check_ladder, m2)))
+        self.assertTrue(any("is hedged" in f for f in run(mc.check_ladder, m2)))
 
     def test_a_wrong_example_figure(self):
         self.m["value"]["example"][1]["metal"]["usd"]["q95"] *= 1.002
@@ -262,7 +262,7 @@ class Fixed(unittest.TestCase):
         by_kind = {s["window"]: s["text"] for s in rung["suffix"]}
         self.assertEqual(sorted(by_kind), ["none", "pointable", "survey_only"])
         self.assertIn("too uncertain to point at", by_kind["survey_only"])
-        self.assertIn("no observing window through 2045", by_kind["none"])
+        self.assertIn("No observing window listed through 2045", by_kind["none"])
         # the window and its date are in the tracking row; the rung adds a sentence only when JPL's own test
         # says the code is not enough, and says nothing when a telescope can be pointed at it
         self.assertEqual(by_kind["pointable"], "")

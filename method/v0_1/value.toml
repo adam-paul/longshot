@@ -481,19 +481,19 @@ wording = "DESIGN.md section 7 gives the reason as 'Nobody buys water in orbit'.
 [[statement]]
 id = "sample_water"
 when = "the fact gives water_wt_pct (Ryugu)"
-template = "If the whole body matches the returned sample, it holds {t_range} of water."
+template = "Water, scaling the returned sample to the whole body: {t_range}."
 slots = { t_range = "the 5th of the mass draws at the low end of water_wt_pct, to the 95th at the high end" }
 
 [[statement]]
 id = "sample_water_at_most"
 when = "the fact gives water_wt_pct_at_most (Bennu: hydrogen was measured, not water)"
-template = "If the whole body matches the returned sample, and all its hydrogen is in water, it holds at most {t_max} of water."
+template = "Water, scaling the returned sample to the whole body with all its hydrogen as water: at most {t_max}."
 slots = { t_max = "the 95th of the mass draws at water_wt_pct_at_most" }
 
 [[statement]]
 id = "sample_no_analysis"
 when = "the fact gives no analysis (Itokawa)"
-template = "We have no analysis of the returned sample on file, so we give no figure."
+template = "No analysis of the returned sample on file; no estimate."
 
 # For method.html, not for an entry.
 [[method_statement]]

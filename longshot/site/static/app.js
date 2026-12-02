@@ -441,11 +441,11 @@ function valueCell(text, estimated) {
 }
 function missionCell(r, m) { return valueCell(viabilityOf(r, m), statusOf(r, m) === 1); }
 function gateCell(r, g) { const v = gateOf(r, g); return valueCell(gateText(v), v <= 100); }
-// The diameter with its mark: a measured one as its value, an estimate as its 90% range (the legend says which).
+// The diameter with its mark: a measured one as its value, an estimate as its 90% interval (the legend says which).
 // A row with no rock has no brightness to estimate from.
 function sizeCell(r) {
   if (r >= n) return 'no brightness on file';
-  return `<span class="sz">${glyphOf(r)}<span class="vh">${measured(r) ? 'measured' : 'estimated, 90% range'}, </span>` +
+  return `<span class="sz">${glyphOf(r)}<span class="vh">${measured(r) ? 'measured' : 'estimated, 90% interval'}, </span>` +
     (measured(r) ? metres(cols.size_q50[r]) : `${sig2(cols.size_q05[r])}–${sig2(cols.size_q95[r])}`) + '</span>';
 }
 function markRow() {
@@ -727,7 +727,7 @@ function markHot(i) {
 // ---- the tip --------------------------------------------------------------------------------
 
 // The rock under the pointer: its name, Δv and diameter, and with a mission type its viability. A measured diameter
-// is its value; an estimate is its 90% range, and says so; so is an estimated viability.
+// is its value; an estimate is its 90% interval, and says so; so is an estimated viability.
 function hover(i) {
   markHot(i);                                                          // the index marks the rock under the pointer
   prefetch(i);
@@ -738,7 +738,7 @@ function hover(i) {
   // a name and its value white; units and addenda (the state, the range) grey, as the readout (docs/design.md section 5)
   const unit = x => `<span class="u">${x}</span>`;
   const size = measured(i) ? `${metres(cols.size_q50[i])} ${unit('m')} ${k(sizeState(i) === 2 ? 'measured, a bound' : 'measured')}`
-    : `${sig2(cols.size_q05[i])}–${sig2(cols.size_q95[i])} ${unit('m')} ${k('90% range, estimated')}`;
+    : `${sig2(cols.size_q05[i])}–${sig2(cols.size_q95[i])} ${unit('m')} ${k('90% interval, estimated')}`;
   tip.innerHTML = (row ? `<div class="tn">${esc(row[2] || row[1])}</div>` : '') +
     `<div>Δv ${cols.dv[i].toFixed(3)} ${unit('km/s')}</div><div>Diameter ${size}</div>` +
     (S.m ? `<div>Viability ${viabilityOf(i, S.m)}${statusOf(i, S.m) === 1 ? ' ' + k('estimated') : ''}</div>` : '');

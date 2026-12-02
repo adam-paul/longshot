@@ -3,16 +3,16 @@
     records = ladder.apply(records)       # stage 6: fills record.ladder (needs summary, missions and value)
 
     record.ladder = [{rung, status (measured|prior|unknown), text}] x 5, in longshot.types.LADDER order
-    the brought_back rung also has parts: [{id, label, word, text}] for grams, then kilograms or tonnes
 
 Every sentence is a template from the method file, filled from the record.
 The sentences the file does not give, for an object with no size or no price
 tag, are in NO_INPUT below.
 
-A rung says what the rows do not (DESIGN.md section 5): what the spin means for
-loose material, what the answer rests on, what has flown. It does not print
-again the orbit code's window, the trip, the size and mass, the period, or the
-price tag's sentences. A source that was not checked is named once, in its row;
+A rung says what the rows do not (DESIGN.md section 5): what the rotation period
+means for loose material, what the answer rests on, how the asteroid compares
+with those spacecraft have reached. It does not print again the orbit code's
+window, the trip, the size and mass, the period, or the price tag's sentences,
+nor the site-wide record of what has flown (Method, Sample-return precedents). A source that was not checked is named once, in its row;
 a rung that rests on that row says the value is estimated (docs/design.md
 section 3), never "not measured", and does not name the source again.
 """
@@ -30,9 +30,9 @@ from longshot.types import LADDER, ObjectRecord
 
 # ladder.toml has no sentence for these cases; they are the smallest that say what is missing.
 NO_INPUT = {
-    "spin": "JPL lists no brightness for it, so we cannot estimate its diameter or spin.",
-    "value": "JPL lists no brightness for it, so we cannot estimate what it holds.",
-    "grams": "Grams: no diameter to compare with the asteroids sampled so far.",
+    "spin": "No absolute magnitude listed by JPL: diameter and rotation period not estimated.",
+    "value": "No absolute magnitude listed by JPL: resources not estimated.",
+    "grams": "No diameter to compare with the asteroids sampled.",
 }
 
 
@@ -236,8 +236,6 @@ def brought_back(record, inp: Inputs, m: Method) -> dict:
     states = rung["state"]
     if record.gone:
         return {"rung": "brought_back", "status": "measured", "text": _state(states, special="gone")["text"]}
-    more_suffix = _by_id(rung["suffix"], "more_than_grams")
-    more, more_word = more_suffix["text"], more_suffix.get("word")
     rng = size_range(record, inp)
     spin = spin_class(inp, m)
     measured = record.rows["size"].state == "measured" and inp.size is not None and spin != "not_measured"
@@ -254,8 +252,7 @@ def brought_back(record, inp: Inputs, m: Method) -> dict:
         state = _state(states, special="in_position_target")
         parts.append(state["text"])
     elif rng is None:
-        return {"rung": "brought_back", "status": "unknown", "text": f"{NO_INPUT['grams']} {more}",
-                "parts": _amounts([NO_INPUT["grams"]], None, more, more_word)}
+        return {"rung": "brought_back", "status": "unknown", "text": NO_INPUT["grams"]}
     else:
         size = size_class(rng, m)
         state = next((s for s in states if size in s.get("size", ()) and spin in s.get("spin", ())), None)
@@ -265,19 +262,7 @@ def brought_back(record, inp: Inputs, m: Method) -> dict:
     decides = _by_id(rung["suffix"], "spin_decides")
     if state["id"] in decides["after"] and spin in decides["spin"]:
         parts.append(decides["text_conflict"] if inp.period_split is not None else decides["text"])
-    return {"rung": "brought_back", "status": "measured" if measured else "prior", "text": " ".join(parts + [more]),
-            "parts": _amounts(parts, state.get("word"), more, more_word)}
-
-
-def _amounts(grams: list[str], grams_word: str | None, more: str, more_word: str | None) -> list[dict]:
-    """The rung's two amounts, as the entry tabulates them: [{id, label, word, text}] for grams, then for
-    kilograms or tonnes. label is the sentence's own lead ("Grams"), text the rest; word is the state's id in
-    ladder.toml [rung.brought_back.words] (done, not_yet_attempted, proposed), or None where nothing is known."""
-    out = []
-    for pid, text, word in (("grams", " ".join(grams), grams_word), ("more_than_grams", more, more_word)):
-        label, sep, rest = text.partition(": ")
-        out.append({"id": pid, "label": label if sep else "", "word": word, "text": rest if sep else text})
-    return out
+    return {"rung": "brought_back", "status": "measured" if measured else "prior", "text": " ".join(parts)}
 
 
 RUNGS = {"found_again": found_again, "reached": reached, "workable": workable,

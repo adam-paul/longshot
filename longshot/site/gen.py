@@ -264,7 +264,7 @@ def size_cell(rec, sources) -> str:
     state = (rec["rows"].get("size") or {}).get("state", "unchecked")
     mark = t.glyph(state, t.SURFACE_WORDS.get(state, state))
     if not s:
-        return '<td class="num sz"><span>none: no brightness on file</span></td>'
+        return '<td class="num sz"><span>none: no absolute magnitude listed</span></td>'
     if s["state"] in ("measured", "limit"):
         text = t.BOUND_SIGN.get(s["kind"], "") + t.num(s["mid"], 3)
     else:
@@ -360,7 +360,7 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
                      f'(<span class="n">{t.count(tiers[k])}</span>)</span>'
                      for k in TIER_HEADS if tiers.get(k))
     key = (f'<span class="lab">Diameter</span><span>{t.glyph("measured")}Measured</span>'
-           f'<span>{t.glyph("prior")}Estimated from brightness (90% range)</span>')
+           f'<span>{t.glyph("prior")}Estimated from H (90% interval)</span>')
     body = (
         '<main class="page wide"><div class="lhead"><h1>Observe next</h1></div>'
         f'<p class="olead"><span class="tot"><span class="n">{t.count(len(ranked))}</span> asteroids</span>{groups}</p>'
@@ -383,18 +383,7 @@ NUM_COLS = {"Rank", "Δv (km/s)", "Diameter (m)", "Window opens", "Window closes
 _public = t.public_text      # a line from a method file as a visitor reads it (templates.public_text)
 
 
-# The method files are written in the site's plain words; Method prints the standard terms (the Legend's Terms).
-_STANDARD = (("Reflectivity", "Geometric albedo"), ("reflectivity", "geometric albedo"),
-             ("Spin period", "Rotation period"), ("spin period", "rotation period"),
-             ("spin condition", "rotation criterion"), ("diameter condition", "diameter criterion"),
-             ("every condition", "every criterion"), ("a condition", "a criterion"), ("the condition", "the criterion"),
-             ("joint draws", "joint Monte Carlo samples"), ("the share of", "the fraction of"))
-
-
-def _std(text: str) -> str:
-    for a, b in _STANDARD:
-        text = text.replace(a, b)
-    return text
+_std = t.std          # the method files' plain words in the standard terms (templates.STANDARD)
 
 
 def _pub(text) -> str:
@@ -440,18 +429,10 @@ def _qty(value, unit: str = "") -> str:
     return t.esc(t.with_unit(shown, short) if short else shown)
 
 
-# The site's plain words and the standard terms they stand for (docs/design.md section 2).
+# The site's own words for a state and a quantity, with the standard terms they stand for. The rest of the site uses
+# the standard terms (decision of 2026-12-01).
 TERMS_MAP = (
-    ("Reflectivity", "Geometric albedo, p<sub>V</sub>"),
-    ("Spin period", "Rotation period"),
-    ("Class", "Taxonomic class"),
-    ("Brightness, H", "Absolute magnitude, H"),
-    ("Sunlight push", "Non-gravitational parameters A1 (radial) and A2 (transverse); Yarkovsky drift, da/dt"),
-    ("Chance", "Probability: the fraction of Monte Carlo samples that meet a criterion"),
-    ("90% range", "90% interval: the 5th to 95th percentile of the samples"),
     ("Bound", "Upper or lower limit"),
-    ("Lightcurve grade", "LCDB quality code U"),
-    ("Orbit condition code", "Orbit condition code (OCC): JPL's orbit-uncertainty rating, 0 (best) to 9 (worst)"),
     ("Delta-v (Δv)", "Total Δv of the minimum-Δv round trip, as NHATS computes it"),
 )
 MARKS = (
@@ -469,7 +450,7 @@ PROVENANCE_SAID = (
     ("Derived", "Computed by the method from the data"),
     ("Adopted", "Chosen by the method within the range considered"),
 )
-# Words Method uses that the Legend does not map, defined in a hover note where each first appears.
+# Words only Method uses, defined in a hover note where each first appears, after the site's own (templates.TERMS).
 METHOD_TERMS = (
     ("chondrite", "A stony meteorite containing chondrules. Ordinary chondrites (H, L, LL) differ in metal content."),
     ("g/t", "Grams per tonne: parts per million by mass."),
@@ -903,7 +884,7 @@ def method_page(recs, sources, assets, data_date, method, tables=None) -> str:
     body = (f'<main class="page doc"><div class="lhead"><h1>Method</h1></div>'
             f'<details class="toc-m"><summary>On this page</summary><ul>{toc}</ul></details>'
             f'<div class="body"><nav class="toc" aria-label="On this page"><ul>{toc}</ul></nav>'
-            f'<div class="secs">{t.define(secs, METHOD_TERMS)}</div></div></main>')
+            f'<div class="secs">{t.define(secs, t.TERMS + METHOD_TERMS)}</div></div></main>')
     return t.page(title=f"Method | {t.SITE}", body=body, kind="method", depth=0, assets=assets,
                   data_date=data_date, method=method, current=routes.METHOD)
 

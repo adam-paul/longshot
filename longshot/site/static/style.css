@@ -16,14 +16,12 @@
   --glow: drop-shadow(0 0 2px #ffffff8c);
 
   --sans: "B612", system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --serif: ui-serif, Georgia, "Times New Roman", serif;
 
   --t-title: 32px/36px var(--sans);
   --t-heading: 20px/28px var(--sans);
   --t-body: 16px/24px var(--sans);
   --t-label: 14px/20px var(--sans);
   --t-small: 12px/16px var(--sans);
-  --t-prose: 16px/24px var(--serif);      /* the body role, for running prose of two or more sentences */
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --gutter: 16px;
@@ -48,7 +46,7 @@ abbr[title], dfn[title] { text-decoration: underline dotted; text-decoration-thi
 time, .nb { white-space: nowrap; }
 .u, .lab, .k { color: var(--ink-2); }
 .none { font: var(--t-label); color: var(--ink-2); }
-.note { font: var(--t-prose); margin-top: var(--s3); max-width: 72ch; }      /* prose is content: white */
+.note { font: var(--t-label); margin-top: var(--s3); max-width: 90ch; }      /* a sentence under a row: content, white, in the label face */
 .turn { animation: turn linear infinite; transform-origin: 0 0; }
 @keyframes turn { to { transform: rotate(-360deg); } }   /* the way the field turns */
 @media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
@@ -359,17 +357,19 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .timeline .win { top: 24px; height: 13px; background: var(--ink); }
 .timeline .win span { position: absolute; top: -22px; left: 0; font: var(--t-small); color: var(--ink); white-space: nowrap; }
 
-.ladder li { display: grid; grid-template-columns: 32px 200px minmax(0, 1fr); gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--grid); align-items: baseline; }
-.ladder li:first-child { border-top-color: var(--edge); }
-.ladder .n { font: var(--t-label); color: var(--ink-2); }
-.ladder p, .prec td { font: var(--t-prose); }
-.prec thead th { font: var(--t-label); }
+/* the difficulty steps: one table of step and basis */
+.tbl.ladder tbody th { width: 200px; white-space: nowrap; padding-right: var(--s4); }
+.tbl.ladder td { white-space: normal; }
 
 .value { display: grid; gap: var(--s6); }
 .vblock h3 { margin-bottom: var(--s2); }
-.stm { font: var(--t-prose); display: grid; gap: var(--s2); max-width: 72ch; }
-.foot-notes { font: var(--t-prose); display: grid; gap: var(--s2); max-width: 72ch; border-top: 1px solid var(--grid); padding-top: var(--s3); }   /* sentences: prose */
+.stm { font: var(--t-label); display: grid; gap: var(--s2); max-width: 90ch; }
 .vt th, .vt td.num, .vt th.num { white-space: nowrap; }
+.tbl.vt { width: auto; min-width: min(480px, 100%); }
+.tbl.vt tbody th { padding-right: var(--s6); }
+.cite { font: var(--t-small); color: var(--ink-2); margin-top: var(--s2); display: grid; gap: 2px; }   /* a citation or a table's note */
+.tbl.traj { margin-top: var(--s2); }
+.tbl.traj tbody th { padding-right: var(--s6); }
 
 .kv { display: grid; grid-template-columns: 200px minmax(0, 1fr); font: var(--t-label); max-width: 860px; }
 .kv > * { padding: 7px 0; border-top: 1px solid var(--grid); }
@@ -382,7 +382,7 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .gates { table-layout: fixed; }
 .gates .g1 { width: 50%; } .gates .g2 { width: 18%; } .gates .g4 { width: 32%; }
 .gtext { font: var(--t-small); color: var(--ink-2); margin-top: 2px; }
-.gtext.t { font: var(--t-prose); color: var(--ink); margin-top: var(--s1); }    /* a note in sentences under a condition */
+.gtext.t { color: var(--ink); margin-top: var(--s1); }    /* a sentence under a criterion: content, white, still small */
 
 /* lists */
 .lhead { padding: var(--s6) 0 var(--s4); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s5); flex-wrap: wrap; }
@@ -411,7 +411,7 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
 .ltbl td.tel { white-space: normal; min-width: 14ch; }
 
 /* the method page: a reference page of tables. Content in the label face at one size, white; a citation in the
-   small face, grey; no sentence in the serif (docs/design.md section 5) */
+   small face, grey (docs/design.md section 5) */
 .doc .sec h3 { font: var(--t-body); margin: var(--s6) 0 var(--s2); }
 .doc .tbl.mt { margin-top: var(--s2); }
 .doc .tbl.mkv tbody th, .doc .tbl.crit tbody th, .doc .tbl.crit3 tbody th { width: 260px; padding-right: var(--s4); }
@@ -424,7 +424,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
 .doc .tbl.crit th:nth-child(1) { width: 260px; } .doc .tbl.crit th:nth-child(2) { width: 130px; } .doc .tbl.crit th:nth-child(4) { width: 110px; }
 .doc .tbl.exc tbody th { white-space: nowrap; padding-right: var(--s4); }
 .doc .def { font: var(--t-label); margin-top: var(--s2); }
-.doc .cite { font: var(--t-small); color: var(--ink-2); margin-top: var(--s2); }
 .doc .refs { font: var(--t-small); color: var(--ink-2); display: grid; gap: var(--s1); overflow-wrap: anywhere; }
 .doc .lim { font: var(--t-label); display: grid; gap: var(--s2); }
 .doc .counts { max-width: 860px; }
@@ -505,8 +504,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .facts th, .facts td { padding: 0 !important; }
   .facts .r, .facts .s, .facts .q { grid-column: 1 / -1; }
   .facts td:empty { display: none; }
-  .ladder li { grid-template-columns: 24px minmax(0, 1fr); gap: var(--s1) var(--s3); }
-  .ladder li > .rt { grid-column: 2; }
   .kv { grid-template-columns: 120px minmax(0, 1fr); }
   .sec .tbl thead { display: none; }
   .sec .tbl, .sec .tbl tbody { display: block; }
@@ -518,7 +515,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .sec .tbl td { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: var(--s3); }
   .sec .tbl td::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); white-space: nowrap; }
   .sec .tbl td:empty { display: none; }
-  .sec .tbl.prec td { display: block; }
 }
 
 /* the readout holds an entry's summary in a 424 px column: the rows stack, as on a phone. Its list is

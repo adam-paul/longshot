@@ -74,7 +74,7 @@ def printed_value_text():
 
 
 def printed_ladder_text():
-    out = [s["text"] for s in LADDER["sitewide"]]
+    out = []
     for rung in LADDER["rung"].values():
         for group in ("state", "suffix", "size"):
             for s in rung.get(group, []):
@@ -550,8 +550,9 @@ class LadderShape(unittest.TestCase):
             for group in ("state", "suffix"):
                 for s in rung.get(group, []):
                     used |= set(s.get("facts", []))
-        for s in LADDER["sitewide"]:
-            used |= set(s["facts"])
+        # Method's precedent tables print every fact of these kinds; the arithmetic one is checked, not printed
+        used |= {f["id"] for f in LADDER["fact"] if f["kind"] in ("sample_return", "in_position", "contact", "proposal",
+                                                                  "commercial_record", "arithmetic")}
         self.assertTrue(used <= ids, used - ids)
         self.assertEqual(ids - used, set(), "a fact nothing prints")
 
@@ -572,17 +573,13 @@ class LadderShape(unittest.TestCase):
                                        "not_yet_attempted": "not yet attempted", "proposed": "proposed"})
         for s in bb["state"]:
             if s.get("special") == "gone":                 # a body that no longer exists: nothing to bring back
-                self.assertEqual(s["text"], "It no longer exists.")
+                self.assertEqual(s["text"], "Not applicable: impacted Earth.")
                 continue
             self.assertIn(s["word"], ("done", "not_yet_attempted"))
-            self.assertTrue(s["text"].startswith("Grams: "), s["id"])
-            if s["word"] == "done":
-                self.assertRegex(s["text"], r"^Grams: done( three times, by space agencies)?[,.]", s["id"])
-            else:
-                self.assertTrue(s["text"].startswith("Grams: not yet attempted"), s["id"])
-        last = bb["suffix"][-1]
-        self.assertEqual((last["id"], last["word"]), ("more_than_grams", "proposed"))
-        self.assertTrue(last["text"].startswith("Kilograms or tonnes: proposed"))
+            # the step opens with its fixed word: done, or not yet attempted
+            self.assertTrue(s["text"].startswith("Done" if s["word"] == "done" else "Not yet attempted"), s["id"])
+        # tonnes (proposed, never built) are the site-wide record on Method, not a line on every entry
+        self.assertNotIn("more_than_grams", [x["id"] for x in bb["suffix"]])
 
     def test_every_size_and_spin_class_has_exactly_one_grams_sentence(self):
         states = [s for s in LADDER["rung"]["brought_back"]["state"] if "special" not in s]
@@ -621,10 +618,10 @@ class LadderShape(unittest.TestCase):
         self.assertEqual({s["row"] for s in states}, set(types.STATES))
         # "not checked" is named once, in the spin row; the rung calls the spin estimated, never "not measured"
         by_row = {s["row"]: s for s in states if s["row"] != "measured"}
-        self.assertTrue(by_row["unchecked"]["text"].startswith("Its spin is estimated."))
+        self.assertTrue(by_row["unchecked"]["text"].startswith("Rotation period estimated"))
         self.assertNotIn("not measured", by_row["unchecked"]["text"].lower())
         self.assertNotIn("not checked", by_row["unchecked"]["text"].lower())
-        self.assertTrue(by_row["prior"]["text"].startswith("Its spin is estimated. Of asteroids this bright, {n_fast} turn"))
+        self.assertTrue(by_row["prior"]["text"].startswith("Rotation period estimated: {n_fast} probability"))
 
 
 class LadderFacts(unittest.TestCase):
@@ -664,18 +661,21 @@ class LadderFacts(unittest.TestCase):
         self.assertIn("by 2026-11-21", here["text"])
         self.assertLess(datetime.date.fromisoformat(f["recheck"]), datetime.date(2027, 1, 1))
 
-    def test_no_universal_negative_without_we_found_and_a_date(self):
+    def test_no_universal_negative_without_a_hedge_and_a_date(self):
+        """A claim that nothing has been done is as far as the search went: hedged ('we found', or 'known') and
+        dated, never bare. The entry says it without a first person (decision of 2026-12-01)."""
         negative = re.compile(r"\bno (spacecraft|company)\b|\bnothing has\b|\bnever\b(?! built| started)", re.I)
-        for text in printed_ladder_text():
-            for sentence in re.split(r"(?<=[.;])\s+", text):
+        for text in printed_ladder_text() + [f.get("statement", "") for f in LADDER["fact"]]:
+            for sentence in re.split(r"(?<=[.])\s+", text):
                 if negative.search(sentence):
-                    self.assertIn("we found", sentence.lower(), sentence)
-        per_asteroid = [t for t in printed_ladder_text() if "we found no" in t.lower() and t not in
-                        [s["text"] for s in LADDER["sitewide"]]]
+                    self.assertTrue("we found" in sentence.lower() or " known " in sentence, sentence)
+                    self.assertIn("2026-11-21", sentence)
+        # every comparison of an asteroid with what spacecraft have done is dated
+        per_asteroid = [s["text"] for s in LADDER["rung"]["brought_back"]["state"]
+                        if s.get("word") and s.get("special") not in ("sample_return_target", "gone")]
         self.assertTrue(per_asteroid)
         for t in per_asteroid:
-            self.assertIn("As of 2026-11-21", t)
-        self.assertTrue(LADDER["sitewide"][0]["text"].startswith("As of 2026-11-21"))
+            self.assertIn("2026-11-21", t)
 
     def test_corrected_and_refuted_wording_is_absent(self):
         text = " ".join(strings(LADDER))
@@ -687,7 +687,8 @@ class LadderFacts(unittest.TestCase):
         for banned in ("Under way", "under way"):
             self.assertNotIn(banned, printed)
         self.assertIn("'designed on paper since 2012' is not carried", text)
-        self.assertIn("proposed since the 1990s, first costed in 2012", printed)
+        # tonnes were proposed in the 1990s (not "designed on paper since 2012"): Method's proposals table says so
+        self.assertIn("proposed in 1997 and 1998", self.fact("sonter_1998")["statement"])
         self.assertIn("The chance of talking with Odin is minimal", self.fact("companies")["detail"])
         self.assertIn("Thirouin et al. 2016", LADDER["spin_limit"]["published_bar_source"])
         self.assertIn("250 to 1,300 tonnes", self.fact("keck_2012")["note"])
@@ -767,8 +768,6 @@ class Document(unittest.TestCase):
         self.assertIn(st["water_market"]["template"], self.doc)
         self.assertIn(st["metal_cap"]["template"], self.doc)
         self.assertIn("in the rock, before any cost, at each metal's highest yearly average list price of 2021–2025", self.doc)
-        more = LADDER["rung"]["brought_back"]["suffix"][-1]["text"]
-        self.assertIn(more, self.doc)
         for f in LADDER["fact"]:
             if f["kind"] != "arithmetic":
                 self.assertIn(f["recheck"], self.doc, f["id"])

@@ -19,6 +19,7 @@ import html
 import math
 import re
 from datetime import date as _date
+from urllib.parse import quote
 
 from longshot import draws as draws_mod
 from longshot import ledger as ledger_mod
@@ -31,7 +32,8 @@ SITE = "longshot"
 ROWS = ("reach", "tracking", "size", "spin", "surface", "push")
 ROW_LABELS = {
     "reach": "Δv", "tracking": "Orbit", "size": "Diameter",
-    "spin": "Spin", "surface": "Composition", "push": "Sunlight push", "density": "Density",
+    "spin": "Rotation period", "surface": "Taxonomy and albedo", "push": "Non-gravitational parameters",
+    "density": "Bulk density",
 }
 # The ledger files a bulk density under the push row; the entry gives it its own block after the push, where it is
 # on file, since it answers what the mass rests on, not how sunlight moves the asteroid (docs/design.md section 8).
@@ -74,33 +76,32 @@ _MISSIONS = method_mod.load().missions
 MISSION_LABELS = {mid: _MISSIONS[mid]["label"] for mid in _MISSIONS["order"]}
 MISSION_SUMMARIES = {mid: _MISSIONS[mid].get("summary", "") for mid in _MISSIONS["order"]}
 RUNG_LABELS = {
-    "found_again": "Finding it again", "reached": "Reaching it",
-    "workable": "Working on it", "anything_in_it": "Finding anything in it",
-    "brought_back": "Bringing any back",
+    "found_again": "Recovery", "reached": "Accessibility", "workable": "Surface operations",
+    "anything_in_it": "Resources", "brought_back": "Sample return",
 }
 RUNG_WORDS = {"measured": "Measured", "prior": "Estimated"}     # an unknown rung's text says what is missing
-DV_TITLE = "delta-v: the total change of speed a spacecraft needs for the cheapest round trip"
+DV_TITLE = "Delta-v: the total change in velocity of the minimum-Δv round trip, as NHATS computes it"
 # Technical terms on the record and reference layers, each defined in a hover note where it first appears
 # on a page (define). Longest first, so "Yarkovsky drift rate" is found before "Yarkovsky drift".
 TERMS = (
-    ("absolute magnitude", "The asteroid's brightness as seen from 1 au, with the Sun 1 au away. "
-                           "A lower H means a brighter, and so usually bigger, asteroid."),
-    ("orbit condition code", "JPL's rating of how well the orbit is known, from 0, best, to 9, worst."),
-    ("Yarkovsky drift", "A slow drift of the orbit. The asteroid takes in sunlight and gives the heat "
-                        "out again unevenly, and that pushes it."),
-    ("radiation pressure", "The push of sunlight itself on the asteroid."),
-    ("reflectivity", "The share of sunlight the surface reflects: geometric albedo."),
-    ("spin period", "The time the asteroid takes to turn once."),
-    ("lightcurve", "The asteroid's brightness measured over time. It rises and falls as the asteroid turns, "
-                   "which gives the spin period."),
-    ("signal-to-noise", "How far a value stands above its noise: the value divided by its error."),
-    ("thermal model", "A diameter and reflectivity worked out from the heat the asteroid gives off."),
+    ("absolute magnitude", "V magnitude at 1 au from the Sun and the observer, at zero phase angle. "
+                           "Lower H: brighter, and usually larger."),
+    ("orbit condition code", "JPL's orbit-uncertainty rating, 0 (best) to 9 (worst); the MPC's U parameter."),
+    ("Yarkovsky drift", "Secular change in semi-major axis from anisotropic thermal re-emission."),
+    ("non-gravitational", "Accelerations fitted in the orbit solution beyond gravity: A1 radial, A2 transverse, "
+                          "A3 normal to the orbit plane."),
+    ("geometric albedo", "Ratio of the asteroid's brightness at zero phase angle to that of a Lambertian disk "
+                         "of the same cross-section."),
+    ("rotation period", "Time for one rotation about the spin axis."),
+    ("lightcurve", "Brightness against time; its periodicity gives the rotation period."),
+    ("quality code U", "The Asteroid Lightcurve Database's reliability code for a period: 3 unambiguous, "
+                       "2 may be wrong by up to 30% or an integer ratio, 1 may be wrong."),
+    ("signal-to-noise", "A value divided by its one-sigma uncertainty."),
+    ("thermal model", "Diameter and geometric albedo fitted to thermal-infrared emission."),
+    ("taxonomic class", "Spectral class in the Bus–DeMeo scheme (Tholen where so marked), from reflectance "
+                        "spectra or colours."),
 )
-CLASS_LABELS = {"S": "S, stony", "C": "C, dark and carbon-rich", "X": "X, possibly metallic", "other": "other"}
-CLASS_WORDS = {"S": "Stony", "C": "Carbon-rich", "X": "Possibly metallic"}      # draws.class_group's groups
-# A measured class outside those three groups, by its letter, in plain words (draws.class_group's "other").
-OTHER_CLASS_WORDS = {"V": "Basaltic", "A": "Olivine-rich", "D": "Dark, primitive", "T": "Dark, primitive",
-                     "K": "Stony", "L": "Stony", "R": "Stony", "O": "Stony"}
+CLASS_LABELS = {"S": "S-complex", "C": "C-complex", "X": "X-complex", "other": "Other"}
 SPIN_KEYS = ("p_fast_2_2h", "p_under_1h", "p_under_10min")    # the record's shares, one per line in priors.toml
 
 
@@ -118,30 +119,66 @@ GATE_ROW = {"findable": "tracking", "size": "size", "spin": "spin", "mass": "siz
 # A fact's label is its stable id in the ledger (longshot.ledger.LABEL). These are the words printed for it,
 # so one thing has one name on the page.
 FACT_WORDS = {
-    "delta-v": "Δv, cheapest round trip",
-    "trip at lowest delta-v": "duration, cheapest round trip",
-    "shortest trip": "duration, shortest round trip",
-    "delta-v of shortest trip": "Δv, shortest round trip",
+    "delta-v": "Δv, minimum-Δv round trip",
+    "trip at lowest delta-v": "duration, minimum-Δv round trip",
+    "shortest trip": "duration, minimum-duration round trip",
+    "delta-v of shortest trip": "Δv, minimum-duration round trip",
     "condition code": "orbit condition code",
-    "arc": "observed over",
+    "arc": "data arc",
+    "observations": "observations used",
     "window start": "window opens",
     "window end": "window closes",
-    "window pointing": "telescope can point at it",
+    "window peak brightness": "peak V magnitude",
+    "window pointing": "observable",
     "H": "absolute magnitude (H)",
-    "period": "spin period",
+    "period": "rotation period",
     "amplitude": "lightcurve amplitude",
-    "albedo": "reflectivity",
-    "A1": "radiation pressure, A1",
-    "A2": "Yarkovsky drift, A2",
-    "A3": "out-of-plane push, A3",
-    "drift": "Yarkovsky drift rate",
+    "albedo": "geometric albedo",
+    "class": "taxonomic class",
+    "density": "bulk density",
+    "A1": "A1 (radial)",
+    "A2": "A2 (transverse)",
+    "A3": "A3 (normal)",
+    "drift": "Yarkovsky drift, da/dt",
 }
 
 
+# The method files and the pipeline's sentences are written in the site's plain words; the entry and Method print
+# the field's standard terms (DESIGN.md, decisions of 2026-11-29 and 2026-12-01). Longest first where one contains
+# another.
+STANDARD = (("Reflectivities", "Geometric albedos"), ("reflectivities", "geometric albedos"),
+            ("Reflectivity", "Geometric albedo"), ("reflectivity", "geometric albedo"),
+            ("Spin period", "Rotation period"), ("spin period", "rotation period"),
+            ("spin condition", "rotation criterion"), ("diameter condition", "diameter criterion"),
+            ("every condition", "every criterion"), ("a condition", "a criterion"), ("the condition", "the criterion"),
+            ("joint draws", "joint Monte Carlo samples"), ("the share of", "the fraction of"),
+            ("no grade assigned", "no quality code assigned"), ("with no grade", "with no quality code"),
+            ("the graded one", "the one with a quality code"),
+            # the ledger's names for its sources, in a sentence: the sources' own names
+            ("JPL's reachable list", "JPL NHATS"), ("JPL's database", "JPL SBDB"),
+            ("Pravec's table", "the Ondřejov NEO Photometric Program"), ("the Spitzer table", "the Spitzer NEO surveys"),
+            ("The lightcurve database", "The LCDB"), ("the lightcurve database", "the LCDB"))
+# The lightcurve database's grade is its quality code U.
+STANDARD_RE = ((re.compile(r"is graded below (\S+), the lowest grade the LCDB accepts"), r"has U below \1, the lowest the LCDB accepts"),
+               (re.compile(r"is graded below (\S+)\."), r"has U below \1."),
+               (re.compile(r"\bgraded (\S+ or \S+); the lower grade is used"), r"U = \1; the lower is used"),
+               (re.compile(r"\bgrade (\d[+\-−]?)"), r"U = \1"))
+
+
+def std(text) -> str:
+    """A line from a method file or the pipeline in the field's standard terms (not escaped)."""
+    text = "" if text is None else str(text)
+    for a, b in STANDARD:
+        text = text.replace(a, b)
+    for pattern, b in STANDARD_RE:
+        text = pattern.sub(b, text)
+    return text
+
+
 def condition(label) -> str:
-    """A mission condition's label as the pages print it: the method file's own words, with the orbit's
-    code named in full."""
-    return re.sub(r"\b([Oo])rbit code\b", r"\1rbit condition code", "" if label is None else str(label))
+    """A mission criterion's label as the pages print it: the method file's own words in the standard terms, with
+    the orbit's code named in full."""
+    return std(re.sub(r"\b([Oo])rbit code\b", r"\1rbit condition code", "" if label is None else str(label)))
 
 # Upstream method tags, in words. A tag not listed is printed as it is. The catalogues' own codes (SMASSII, SAGE,
 # Bin-PheMu) and the names of class schemes are not printed: the words say how the value was found.
@@ -294,7 +331,7 @@ def define(page: str, terms=TERMS) -> str:
         if part.startswith("<"):
             m = re.match(r"</?\s*([a-zA-Z0-9]+)", part)
             tag = (m[1].lower() if m else "")
-            if tag in ("a", "dfn", "abbr", "script", "style", "title", "h1", "button", "svg", "option", "output"):
+            if tag in ("a", "dfn", "abbr", "script", "style", "title", "h1", "h2", "h3", "button", "svg", "option", "output"):
                 skip += -1 if part.startswith("</") else (0 if part.endswith("/>") else 1)
             out.append(part)
             continue
@@ -412,8 +449,6 @@ def scale_for(row_id: str, label: str, unit: str, ref) -> tuple[float, str]:
         return 0.001, "km"
     if unit == "km" and 0 < abs(ref) < 1:
         return 1000.0, "m"
-    if unit == "" and row_id == "surface" and _ALBEDO.search(label or ""):
-        return 100.0, "%"
     return 1.0, UNITS.get(unit, unit)
 
 
@@ -508,7 +543,7 @@ def grade(row_id: str, quality) -> str:
     if not q:
         return ""
     if row_id == "spin" and _U_CODE.match(q):
-        return f"grade {esc(q.replace('-', '−'))}" + (", unreliable" if unreliable(q) else "")
+        return f"U = {esc(q.replace('-', '−'))}" + (", unreliable" if unreliable(q) else "")
     m = _HOW.match(q)
     if m:
         return esc(f"from {_HOW_WORDS[m['how']]}" + (f": {m['rest']}" if m["rest"] else ""))
@@ -649,10 +684,10 @@ def shown_period(rec: dict, sources: dict) -> tuple[dict | None, str]:
     periods = [f for f in on_file if used(f)]
     if row.get("state") != "measured" or not periods:
         if row.get("unchecked") or row.get("state") == "unchecked":
-            return None, "spin period estimated"            # a source not checked: never "none on file", which was not looked for
-        return None, "no spin period good enough to use" if on_file else "no spin period on file"
+            return None, "rotation period estimated"        # a source not checked: never "none on file", which was not looked for
+        return None, "no rotation period with U ≥ 2−" if on_file else "no rotation period on file"
     if row.get("conflicts"):
-        return None, "sources disagree on the spin period"
+        return None, "sources disagree on the rotation period"
     return periods[0], ""
 
 
@@ -738,7 +773,7 @@ def _seconds(sec: float) -> str:
 
 NESTED_FROM = 1.25      # the low and high outlines are drawn when the range spans this ratio or more
 ONE_SIGMA = "±1σ"       # what a stated range beside a measured value is (method/v0_1/missions.toml [rules.decide])
-ESTIMATE_RANGE = "90% range"    # what the range of an estimate is: its 5th to 95th percentile
+ESTIMATE_RANGE = "90% interval"     # what the range of an estimate is: its 5th to 95th percentile
 ROCK_BOX = 240
 BOUND_SIGN = {"upper": "≤ ", "lower": "≥ "}
 
@@ -749,7 +784,7 @@ def rock(rec: dict, sources: dict) -> str:
     size = size_of(rec, sources)
     period, why = period_of(rec, sources)
     if rec.get("gone"):                     # drawn as it was last known; nothing is left to turn
-        period, why = None, "it no longer exists"
+        period, why = None, "impacted Earth"
     if size is None:
         return '<figure class="rockfig"><p class="none">No brightness on file, so no outline</p></figure>'
     srow = rec["rows"].get("size", {})
@@ -820,10 +855,10 @@ AXES = {
              "ticks": ((1, "1 m"), (10, "10 m"), (100, "100 m"), (1000, "1 km"), (10000, "10 km"))},
     "spin": {"pos": _log(1 / 60, 100.0),
              "ticks": ((1 / 60, "1 min"), (1 / 6, "10 min"), (1, "1 h"), (10, "10 h"), (100, "100 h"))},
-    "surface": {"pos": _log(0.01, 1.0), "ticks": ((0.01, "1%"), (0.03, "3%"), (0.1, "10%"), (0.3, "30%"), (1, "100%"))},
+    "surface": {"pos": _log(0.01, 1.0), "ticks": ((0.01, "0.01"), (0.03, "0.03"), (0.1, "0.1"), (0.3, "0.3"), (1, "1"))},
 }
-_ROW_SAYS = {"reach": "Δv", "tracking": "orbit condition code, 0 best", "size": "diameter", "spin": "spin period",
-             "surface": "reflectivity"}
+_ROW_SAYS = {"reach": "Δv", "tracking": "orbit condition code, 0 best", "size": "diameter", "spin": "rotation period",
+             "surface": "geometric albedo"}
 
 
 def _axis_factor(row_id: str, f: dict):
@@ -992,31 +1027,74 @@ def _ref(ref) -> str:
     return _SOLUTION.sub(r"orbit solution \1", plain(ref))
 
 
+# A reference the Sources table already gives (a release or export date) is not repeated beside each value.
+_REF_DROP = re.compile(r"^(?:LCDB summary line, release of \S+|analysis by Pravec, exported \S+)$")
+_BIBCODE = re.compile(r"^(?P<who>.+?)\s*\((?P<bib>\d{4}[^\s()]{15})\)$")
+_ARXIV = re.compile(r"arXiv:(\d{4}\.\d{4,5})")
+
+
+def short_ref(sid: str, ref) -> str:
+    """A fact's reference for its source cell (escaped): an orbit solution, a Spitzer programme's name, a paper's
+    authors and year linked to its record (ADS by bibcode, or arXiv); '' for one the Sources table carries."""
+    r = _ref(ref) if ref else ""
+    if not r or _REF_DROP.match(r):
+        return ""
+    m = _BIBCODE.match(r)
+    if m:
+        return f'<a href="https://ui.adsabs.harvard.edu/abs/{quote(m["bib"])}" rel="noopener">{esc(m["who"])}</a>'
+    if sid == "spitzer" and ":" in r:
+        return esc(r.split(":", 1)[0])
+    a = _ARXIV.search(r)
+    if a:
+        return f'<a href="https://arxiv.org/abs/{esc(a[1])}" rel="noopener">{esc(r.split(",")[0].strip())}</a>'
+    return esc(r)
+
+
+def source_cell(sources: dict, f: dict) -> str:
+    """A fact's source cell: the source's short name, linked to its line in the entry's Sources table, then the
+    reference that names the value. A hand-entered value's source is its paper: the paper alone."""
+    sid = f.get("source", "")
+    ref = short_ref(sid, f.get("ref"))
+    if sid not in sources:
+        return esc(sid) if sid else "derived"
+    if sid == "curated" and ref:
+        # the paper, linked to the Sources line; its arXiv record beside it where it has one
+        a = _ARXIV.search(_ref(f.get("ref")))
+        who = esc(_ref(f.get("ref")).split(",")[0].strip()) if a else ref
+        return f'<a href="#src-{esc(sid)}">{who}</a>' + (f', <a href="https://arxiv.org/abs/{esc(a[1])}" rel="noopener">arXiv</a>' if a else "")
+    name = f'<a href="#src-{esc(sid)}">{esc(short_name(sources, sid))}</a>'
+    return name + (f", {ref}" if ref else "")
+
+
 def facts_table(row_id: str, facts: list, sources: dict, counted: bool = False) -> str:
     """The row's facts, one line each: label, value, 1σ range, grade and note, source, in the ledger's order, so
-    the first used line is the one the row rests on. A source every line shares is printed once, under."""
+    the first used line is the one the row rests on. The source most lines share is printed once, under the table;
+    a line from another source carries its own."""
     facts = [f for f in facts if f.get("label") not in HIDDEN_FACTS]
-    cites = {(f.get("source", ""), f.get("ref")) for f in facts}
-    once = len(cites) == 1 and len(facts) > 1
+    tally = {}
+    for f in facts:
+        tally[(f.get("source", ""), f.get("ref"))] = tally.get((f.get("source", ""), f.get("ref")), 0) + 1
+    common = max(tally, key=tally.get) if tally else None
+    shared = common if common and tally[common] > 1 and tally[common] * 2 > len(facts) else None
     lines = []
     for f in facts:
         name = cap(label(row_id, f.get("label")))
-        cite = source_link(sources, f.get("source", "")) + (f", {esc(_ref(f['ref']))}" if f.get("ref") else "")
+        cite = source_cell(sources, f)
         val, rng, extra = _value(row_id, f)
         if extra:
             name += f", {extra}"
         g = grade(row_id, f.get("quality"))
-        q = ", ".join(x for x in (plain(g), esc(fact_note(f.get("note") or ""))) if x)
+        q = ", ".join(x for x in (plain(g), esc(std(fact_note(f.get("note") or "")))) if x)
         tag = "" if used(f) else '<span class="tag">not used</span>'
         lines.append(f'<tr{"" if used(f) else ' class="nu"'}><th scope="row">{esc(name)}</th><td class="v">{val}</td>'
-                     f'<td class="r">{rng}{" " if rng and tag else ""}{tag}</td><td class="q">{q}</td><td class="s">{"" if once else cite}</td></tr>')
+                     f'<td class="r">{rng}{" " if rng and tag else ""}{tag}</td><td class="q">{q}</td>'
+                     f'<td class="s">{"" if (f.get("source", ""), f.get("ref")) == shared else cite}</td></tr>')
     if not lines:
         return ""
     tail = ""
-    if once:
-        sid, ref = next(iter(cites))
-        tail = (f'<p class="srcline">Source: {source_link(sources, sid)}'
-                + (f", {esc(_ref(ref))}" if ref else "") + "</p>")
+    if shared:
+        sid, ref = shared
+        tail = f'<p class="srcline">Source: {source_cell(sources, {"source": sid, "ref": ref})}</p>'
     return f'<table class="facts">{FACT_COLS}<tbody>{"".join(lines)}</tbody></table>{tail}'
 
 
@@ -1034,10 +1112,10 @@ def _odds(p: dict, summary: dict) -> str:
         out.append((name, chance(v), f"{hundredths(r[0])}–{hundredths(r[1])}%" if r else ""))
     if not out:
         return ""
-    head = ('<th scope="col">Spin period under</th><th scope="col" class="num">Chance</th>'
-            + ('<th scope="col" class="num">Across surveys</th>' if spread else ""))
-    body = "".join(f'<tr><th scope="row">{esc(n)}</th><td class="num" data-l="Chance">{esc(c)}</td>'
-                   + (f'<td class="num" data-l="Across surveys">{esc(x)}</td>' if spread else "") + "</tr>"
+    head = ('<th scope="col">Rotation period under</th><th scope="col" class="num">Probability</th>'
+            + ('<th scope="col" class="num">Range across surveys</th>' if spread else ""))
+    body = "".join(f'<tr><th scope="row">{esc(n)}</th><td class="num" data-l="Probability">{esc(c)}</td>'
+                   + (f'<td class="num" data-l="Range across surveys">{esc(x)}</td>' if spread else "") + "</tr>"
                    for n, c, x in out)
     return f'<table class="tbl mini odds"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
@@ -1068,12 +1146,12 @@ def prior(row_id: str, row: dict, summary: dict, implied: bool = False) -> str:
     if is_num(p.get("q05")) and is_num(p.get("q95")):
         surface = row_id == "surface"
         k, unit = scale_for(row_id, "albedo" if surface else "", p.get("unit"), p["q95"])
-        name = "Reflectivity, estimated" if surface else f"{ROW_LABELS.get(row_id, cap(row_id))}, estimated"
+        name = "Geometric albedo, estimated" if surface else f"{ROW_LABELS.get(row_id, cap(row_id))}, estimated"
         how = f"{ESTIMATE_RANGE}, from its diameter and H" if surface and implied else ESTIMATE_RANGE
-        flag = "over 100% is impossible: its diameter or H is off" if surface and unit == "%" and p["q95"] * k > 100 else ""
+        flag = "p<sub>V</sub> above 1 is unphysical: its diameter or H is in error" if surface and p["q95"] * k > 1 else ""
         out.append(f'<table class="facts est">{FACT_COLS}<tbody><tr class="pr"><th scope="row">{name}</th>'
                    f'<td class="v">{estimate_span(p["q05"] * k, p["q95"] * k, esc(unit))}</td><td class="r">{how}</td>'
-                   f'<td class="q">{flag}</td><td class="s">{esc(cap(plain(p.get("basis"))))}</td></tr></tbody></table>')
+                   f'<td class="q">{flag}</td><td class="s">{esc(cap(std(plain(p.get("basis")))))}</td></tr></tbody></table>')
     if isinstance(p.get("shares"), dict):
         out.append(_shares(p["shares"]))
     if row_id == "spin":
@@ -1120,13 +1198,34 @@ def unchecked_reasons(rw: dict) -> tuple[list[str], str]:
     return [_reason(x) for x in sentences[cut:]], " ".join(sentences[:cut])
 
 
+# The four figures of JPL's two trajectories, as one table: the minimum-Δv round trip and the shortest one.
+TRAJECTORIES = (("Minimum Δv", "delta-v", "trip at lowest delta-v"),
+                ("Minimum duration", "delta-v of shortest trip", "shortest trip"))
+
+
+def trajectories(facts: list, sources: dict) -> str:
+    """The reach row's facts as a table of trajectory by Δv and duration; '' when any of the four is missing."""
+    by = {f.get("label"): f for f in facts}
+    if not all(by.get(dv) and by.get(days) for _, dv, days in TRAJECTORIES):
+        return ""
+    body = "".join(f'<tr><th scope="row">{name}</th><td class="num" data-l="Δv">{_value("reach", by[dv])[0]}</td>'
+                   f'<td class="num" data-l="Duration">{_value("reach", by[days])[0]}</td></tr>'
+                   for name, dv, days in TRAJECTORIES)
+    first = by[TRAJECTORIES[0][1]]
+    return ('<table class="tbl mini traj"><thead><tr><th scope="col">Round trip</th><th scope="col" class="num">Δv</th>'
+            f'<th scope="col" class="num">Duration</th></tr></thead><tbody>{body}</tbody></table>'
+            f'<p class="srcline">Source: {source_cell(sources, first)}</p>')
+
+
 def row(row_id: str, rw: dict, summary: dict, sources: dict, implied: bool = False, gates=(),
         data_date: str = "") -> str:
     state = rw.get("state", "unchecked")
     facts = rw.get("facts", [])
     counted = state in ("measured", "limit")
     parts = [gauge(row_id, rw, sources, gates)]
-    if row_id == "tracking":
+    if row_id == "reach" and trajectories(facts, sources):
+        parts.append(trajectories(facts, sources))
+    elif row_id == "tracking":
         window = [f for f in facts if str(f.get("label", "")).startswith("window")]
         rest = [f for f in facts if f not in window]
         parts.append(facts_table(row_id, rest, sources, counted))
@@ -1142,9 +1241,9 @@ def row(row_id: str, rw: dict, summary: dict, sources: dict, implied: bool = Fal
         # the ledger ends the note with a sentence per source it could not check: not shown, the rest of the note is
         _, note = unchecked_reasons(rw)
     for c in rw.get("conflicts", []):
-        parts.append(f'<p class="conflict"><span class="k">Sources disagree</span> {esc(c)}</p>')
+        parts.append(f'<p class="conflict"><span class="k">Sources disagree</span> {esc(std(c))}</p>')
     if note:
-        parts.append(f'<p class="note">{esc(note)}</p>')
+        parts.append(f'<p class="note">{esc(std(note))}</p>')
     if not "".join(parts):
         parts.append('<p class="none">None on file</p>')
     heading = "Delta-v (Δv)" if row_id == "reach" else ROW_LABELS[row_id]    # spelled out once on the page
@@ -1169,25 +1268,19 @@ def method_link(anchor: str, text: str) -> str:
 
 
 def ladder(rungs: list) -> str:
+    """The difficulty steps as one table: each step, linked to where Method says what decides it, and its basis.
+    No state mark: a step is not a value, and its basis says what it rests on."""
     if not rungs:
-        return '<p class="none">No ladder computed</p>'
-    items = []
-    for i, r in enumerate(rungs, 1):
-        status = r.get("status", "unknown")
+        return '<p class="none">No steps computed</p>'
+    rows = []
+    for r in rungs:
         name = esc(RUNG_LABELS.get(r.get("rung"), r.get("rung")))
         if r.get("rung") in RUNG_LABELS:
             name = method_link(f'rung-{r["rung"]}', name)
-        parts = [p for p in r.get("parts") or [] if p.get("label") and p.get("text")]
-        if parts:       # the last rung's two amounts, one line each: the parts' texts joined are the rung's text
-            said = ('<table class="tbl prec"><thead><tr><th scope="col">Amount</th><th scope="col">Done so far</th></tr></thead><tbody>'
-                    + "".join(f'<tr><th scope="row">{esc(p["label"])}</th><td>{esc(cap(p["text"]))}</td></tr>'
-                              for p in parts) + '</tbody></table>')
-        else:
-            said = f'<p>{esc(r.get("text"))}</p>'
-        # no state mark: a step is not a value, and its sentence says what it rests on
-        items.append(f'<li data-status="{esc(status)}"><span class="n">{i}</span><h3>{name}</h3>'
-                     f'<div class="rt">{said}</div></li>')
-    return f'<ol class="ladder">{"".join(items)}</ol>'
+        rows.append(f'<tr data-status="{esc(r.get("status", "unknown"))}"><th scope="row">{name}</th>'
+                    f'<td data-l="Basis">{esc(std(r.get("text")))}</td></tr>')
+    return ('<table class="tbl ladder"><thead><tr><th scope="col">Step</th><th scope="col">Basis</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
 
 
 def _q(d, a="q05", b="q95"):
@@ -1195,114 +1288,88 @@ def _q(d, a="q05", b="q95"):
     return (d.get(a), d.get(b)) if is_num(d.get(a)) and is_num(d.get(b)) else None
 
 
-VALUE_PARTS = (("metal", "Platinum-group metal, in metal grains"), ("water", "Water, bound in minerals"))
+VALUE_PARTS = (("metal", "Platinum-group metals, in metal grains"), ("water", "Water, in hydrated minerals"))
+_VALUE = method_mod.load().value
+# A percentile row of record.value.table, by its id: over_q25 is the amount 75 in 100 exceed, its 25th percentile.
+_PERCENTILE = re.compile(r"^(?:over|under)_q(\d\d)$")
 
 
-def _figure(x: float) -> str:
-    """An amount already rounded by the pipeline, as a table cell: '400', '4,000', '0.07', '2.2 million'."""
-    if x >= 1e6:
-        return f"{num(x / 1e6, 2)}\u00a0million"
-    return f"{x:,.0f}" if x >= 100 else f"{x:.3f}".rstrip("0").rstrip(".")
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def _amount(pair, k: float) -> str:
-    lo, hi = (v * k for v in pair)
-    if lo == hi:
-        return _figure(lo)
-    a, b = _figure(lo), _figure(hi)
-    return f"{a} to {b}" if ("million" in a) != ("million" in b) else f"{a}–{b}"
+def _prob(of100) -> str:
+    """'27–31' (of 100, from the low scenario to the high) as a probability: '27–31%'; '≤2' as '≤ 2%'; '100' as '>99%'."""
+    said = plain(of100 or "").strip()
+    if said in ("0", "100"):            # counted from samples: none, or all, is still not certainty (section 6)
+        return "<1%" if said == "0" else ">99%"
+    return f"≤ {said[1:].strip()}%" if said.startswith("≤") else f"{said}%" if said else ""
 
 
-def _amounts(rows: list, key: str, unit: str) -> tuple[str, list[str]] | None:
-    """(the column's unit, its cells) for amounts the record carries as numbers (value.table's kg_n, tonnes_n):
-    kg, or t when the largest is 10,000 kg or more, so the unit is in the header and not in the cells. None when a
-    row carries its figure only as text."""
-    if any(r.get(key.removesuffix("_n")) and not r.get(key) for r in rows):
-        return None
-    top = max((max(r[key]) for r in rows if r.get(key)), default=0)
-    if unit == "kg" and top >= 10_000:
-        unit, k = "t", 0.001
-    else:
-        k = 1.0
-    return unit, [_amount(r[key], k) if r.get(key) else "" for r in rows]
-
-
-def _vtable(part: str, rows: list) -> str:
-    """One price table from record.value.table: every figure as the record's statements print it, the units in the
-    headers (docs/design.md section 6). A column with nothing in it is left out."""
-    cols = [("Of 100", [plain(r.get("of100") or "") for r in rows])]
-    if part == "metal":
-        got = _amounts(rows, "kg_n", "kg")
-        cols.append((f"Metal ({got[0]})", got[1]) if got else ("Metal", [plain(r.get("kg") or "") for r in rows]))
-        cols.append(("At list price ($)", [plain(r.get("usd") or "").replace("$", "") for r in rows]))
-    else:
-        got = _amounts(rows, "tonnes_n", "t")
-        cols.append(("Water (t)", got[1]) if got else ("Water", [plain(r.get("tonnes") or "") for r in rows]))
-    cols = [(h, cells) for h, cells in cols if any(cells)]
-    head = '<th scope="col">Holds</th>' + "".join(f'<th class="num" scope="col">{h}</th>' for h, _ in cols)
+def _resource(part: str, rows: list) -> str:
+    """One resource as labelled lines: the probability of none; then, for metal, its percentiles (counting the
+    asteroids with none, so no line is a median) with the price at each; then the iron-rich case; for water, the
+    90% interval of the amount where there is some."""
+    lines = []
+    for r in rows:
+        rid = r.get("id", "")
+        m = _PERCENTILE.match(rid)
+        if rid == "none":
+            lines.append(("Probability of none", _prob(r.get("of100")), None))
+        elif m:
+            lines.append((f"{_ordinal(int(m[1]))} percentile", plain(r.get("kg") or ""), plain(r.get("usd") or "")))
+        elif rid == "iron_rich":
+            lines.append(("Probability iron-rich", _prob(r.get("of100")), None))
+            if r.get("kg"):                     # too rare to draw an amount from: the probability alone
+                lines.append((f"Iron-rich, {ESTIMATE_RANGE}", plain(r.get("kg") or ""), plain(r.get("usd") or "")))
+        elif rid == "some":
+            lines.append((f"If hydrated, {ESTIMATE_RANGE}", plain(r.get("tonnes") or ""), None))
+    priced = part == "metal" and any(p for _, _, p in lines)
+    head = ('<thead><tr><th scope="col"></th><th scope="col" class="num">Amount</th>'
+            + ('<th scope="col" class="num">At list price</th>' if priced else "") + "</tr></thead>")
     body = "".join(
-        f'<tr><th scope="row">{esc(r.get("label"))}</th>'
-        + "".join(f'<td class="num" data-l="{h}">{esc(cells[i])}</td>' for h, cells in cols) + "</tr>"
-        for i, r in enumerate(rows))
-    return f'<table class="tbl vt"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+        f'<tr><th scope="row">{esc(a)}</th>'
+        + (f'<td class="num" data-l="Amount">{esc(b)}</td><td class="num" data-l="At list price">{esc(c)}</td>'
+           if priced and c is not None else f'<td class="num" data-l="{"Probability" if a.startswith("Probability") else "Amount"}"'
+                                              f'{" colspan=2" if priced else ""}>{esc(b)}</td>')
+        + "</tr>" for a, b, c in lines)
+    return f'<table class="tbl vt">{head}<tbody>{body}</tbody></table>'
 
 
 def value(rec: dict) -> str:
-    """What is in the rock: the record's own table or sentences, the chance of nothing first. The mass is
-    the summary's to say."""
+    """What is in the rock, from record.value: per resource the probability of none first, then the amounts. The
+    method behind it (prices, the supply cap, the analogues) is on Method, once; the mass is the summary's to say."""
     val = rec.get("value") or {}
     if rec.get("gone"):
-        return '<p class="none">No estimate: it no longer exists</p>'
+        return '<p class="none">Not estimated: impacted Earth</p>'
     out = []
     table = val.get("table")
     if table and not val.get("sample"):
         for part, title in VALUE_PARTS:
-            p = table.get(part) or {}
-            if p.get("rows"):
-                out.append(f'<div class="vblock"><h3>{title}</h3>{_vtable(part, p["rows"])}</div>')
-        priced = any(r.get("usd") for r in (table.get("metal") or {}).get("rows") or [])
-        notes = [n for n in table.get("notes") or [] if n] + ([f'Prices: {val["basis"]}'] if val.get("basis") and priced else [])
-        if notes:
-            out.append(f'<div class="foot-notes">{"".join(f"<p>{esc(n)}</p>" for n in notes)}</div>')
+            rows = (table.get(part) or {}).get("rows") or []
+            if rows:
+                out.append(f'<div class="vblock"><h3>{title}</h3>{_resource(part, rows)}</div>')
+        metal_rows = (table.get("metal") or {}).get("rows") or []
+        years = (_VALUE.get("prices") or {}).get("years") or []
+        cap_share = (_VALUE.get("market") or {}).get("cap_share_of_supply")
+        notes = ["Probabilities run from the low scenario to the high. Percentiles count the asteroids with none."]
+        if any(r.get("usd") for r in metal_rows) and years and is_num(cap_share):
+            notes.append(f"Amounts in situ, before any cost. Prices: USGS annual averages, {years[0]}–{years[-1]}, "
+                         f"capped at {pct(cap_share)} of annual mine supply.")
+        if any(r.get("id") == "iron_rich" for r in metal_rows):
+            notes.append("Iron-rich: not identifiable from Earth; priced at the metal content of iron meteorites.")
+        out.append('<div class="cite">' + "".join(f"<p>{esc(n)}</p>" for n in notes)
+                   + f'<p>{method_link("value", "Resource model")}</p></div>')
         return f'<div class="value">{"".join(out)}</div>'
-    statements = [s for s in val.get("statements") or [] if s]
+    # nobody buys water in orbit: Method says so once (value.toml statement water_market), not every entry
     ids = val.get("statement_ids") or []
+    statements = [s for i, s in enumerate(val.get("statements") or [])
+                  if s and not (i < len(ids) and ids[i] == "water_market")]
     if statements:
-        water_ids = ("water", "sample")
-        if len(ids) == len(statements):
-            said = {"metal": [s for s, i in zip(statements, ids) if not str(i).startswith(water_ids)],
-                    "water": [s for s, i in zip(statements, ids) if str(i).startswith(water_ids)]}
-        else:
-            said = {"metal": statements, "water": []}
-        for part, title in VALUE_PARTS:
-            if said[part]:
-                out.append(f'<div class="vblock"><h3>{title}</h3>'
-                           f'<ul class="stm">{"".join(f"<li>{esc(s)}</li>" for s in said[part])}</ul></div>')
-        if not said["metal"]:                   # nothing priced: the price rule has nothing to say
-            val = {k: v for k, v in val.items() if k != "basis"}
-    else:
-        # Only when the pipeline wrote no sentences: the bare ranges, the chance of nothing first.
-        metal, water = val.get("metal") or {}, val.get("water") or {}
-        lines = []
-        if is_num(metal.get("p_nothing")):
-            lines.append(("Chance of no separable metal", pct(metal["p_nothing"]), ""))
-        if _q(metal.get("kg")):
-            lines.append(("Platinum-group metal, if any", amount(*_q(metal["kg"]), "kg"), ESTIMATE_RANGE))
-        if _q(metal.get("usd")):
-            a, b = _q(metal["usd"])
-            lines.append(("That metal at list prices", f"{usd(a)} to {usd(b)}", ESTIMATE_RANGE))
-        if is_num(water.get("p_nothing")):
-            lines.append(("Chance of no water", pct(water["p_nothing"]), ""))
-        if _q(water.get("tonnes")):
-            lines.append(("Water, if any", amount(*_q(water["tonnes"]), "t"), ESTIMATE_RANGE))
-        if lines:
-            out.append('<dl class="kv">' + "".join(f"<dt>{a}</dt><dd>{esc(b)}" + (f' ({c})' if c else "")
-                                                   + "</dd>" for a, b, c in lines) + "</dl>")
-    if val.get("basis"):
-        out.append(f'<p class="foot-notes">Prices: {esc(val["basis"])}</p>')
-    if not out:
-        return '<p class="none">No estimate: no brightness on file</p>'
-    return f'<div class="value">{"".join(out)}</div>'
+        # an asteroid a spacecraft sampled: what the sample shows, in the pipeline's sentences
+        out.append(f'<ul class="stm">{"".join(f"<li>{esc(std(s))}</li>" for s in statements)}</ul>')
+        return f'<div class="value">{"".join(out)}</div>'
+    return '<p class="none">Not estimated: no absolute magnitude listed</p>'
 
 
 def no_window(rec: dict) -> str:
@@ -1341,7 +1408,7 @@ def nothing_ranked(rec: dict) -> str:
     """Why no observation is ranked, in a few words. The mission types' own results are under Mission viability."""
     missions = [(rec.get("missions") or {}).get(mid) or {} for mid in MISSION_LABELS]
     if rec.get("gone"):
-        return "it no longer exists"
+        return "impacted Earth"
     if any(g.get("id") == "findable" and g.get("status") == "fail" for m in missions for g in m.get("gates", [])):
         return "orbit not good enough to find it again"
     states = [m.get("status") for m in missions]
@@ -1361,30 +1428,6 @@ def next_window(rec: dict) -> tuple[str, str]:
     if o.get("tier") == "none" or not w:
         return "Next window", cap(no_window(rec))
     return "", ""
-
-
-def observe(rec: dict, observations: dict | None = None, sources: dict | None = None) -> str:
-    """What to observe, what it settles and what it takes. When it can be observed is in the tracking row.
-
-    `observations` maps an observation's id to its name (method/v0_1/observe.toml)."""
-    o = rec.get("observe")
-    if not o:
-        return f'<dl class="kv"><dt>Observation</dt><dd>None, {esc(nothing_ranked(rec))}</dd></dl>'
-    lines = []
-    gate, mission = settles(rec)
-    what = obs_name(observations, o.get("best"))
-    if gate and what:
-        lines.append(("Observation", esc(what)))
-        g = _first(((rec.get("missions") or {}).get(o.get("mission")) or {}).get("gates", []), lambda g: g.get("id") == o.get("gate"))
-        lines.append(("Decides", f"{esc(gate)}, for {esc(mission)}"))     # its chance is under Missions, once
-    elif o.get("text"):
-        lines.append(("Observation", esc(o["text"])))
-    kind, said = next_window(rec)
-    if kind:                                    # no telescope can be pointed at it yet: the window says why
-        lines.append((kind, esc(said)))
-    elif o.get("needs"):
-        lines.append(("Telescope", esc(cap(o["needs"]))))
-    return '<dl class="kv">' + "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in lines) + "</dl>"
 
 
 def obs_name(observations: dict | None, oid, surface: bool = False) -> str:
@@ -1407,21 +1450,24 @@ def viability(m: dict | None) -> tuple[str, str, str]:
 
 
 def needs(m: dict, status: str) -> str:
-    """A viability's detail: the conditions a measurement fails, for No; the conditions still open, for a chance.
-    "needs diameter ≥ 30 m and spin period ≥ 2.2 h". '' for Yes."""
+    """A viability's detail: the criteria a measurement fails, for No; the criteria still undecided, for a
+    probability. "fails diameter ≥ 30 m; rotation period ≥ 2.2 h". '' for Yes."""
     want = {"fail": "fail", "untested": "untested"}.get(status)
     said = [condition(g.get("label")) for g in (m or {}).get("gates", []) if want and g.get("status") == want]
     said = [x[:1].lower() + x[1:] for x in said if x]
-    return "needs " + " and ".join(said) if said else ""
+    if not said:
+        return ""
+    return ("fails " if status == "fail" else "undecided: ") + "; ".join(said)
 
 
 def missions(rec: dict) -> str:
-    """The entry's Mission viability: per mission type its summary, its viability with the state word, and each
-    condition with its value (Yes, No or the chance it is met) and what that rests on."""
+    """The entry's Mission viability: per mission type its viability with the state word, and each criterion with
+    its result (Yes, No or the probability it is met) and what that rests on. What each mission type is, is on
+    Method."""
     out = []
     for mid, name in MISSION_LABELS.items():
         m = (rec.get("missions") or {}).get(mid)
-        about = f'<p class="note">{esc(MISSION_SUMMARIES[mid])}</p>' if MISSION_SUMMARIES.get(mid) else ""
+        about = ""
         if not m:
             out.append(f'<div class="mission"><h3>{name}</h3>{about}<p class="none">Not assessed</p></div>')
             continue
@@ -1432,24 +1478,24 @@ def missions(rec: dict) -> str:
             met = YES_NO.get(st) or (f'<span class="vc">{glyph("prior")}<span class="vh">estimated, </span>{esc(chance(g["p"]))}</span>'
                                      if is_num(g.get("p")) else "")
             basis = GATE_BASIS.get(g.get("basis"), esc(g.get("basis")))
-            note = plain(g.get("text") or "")
+            note = std(plain(g.get("text") or ""))
             prose = bool(_ENDS_A_SENTENCE.search(note))         # a sentence is set as prose (docs/design.md section 5)
             text = f'<p class="gtext{" t" if prose else ""}">{esc(note)}</p>' if note else ""
             what = esc(condition(g.get("label")))
             if rec.get("gone"):
                 # the method fails a gone asteroid's orbit condition with the reason (missions.toml [rules.gone]);
                 # the page names the condition not met, and the summary's Gone row gives the reason once
-                what, text = "Still exists", ""
+                what, text = "Exists", ""
             elif g.get("id"):
                 what = method_link(f'g-{mid}-{g["id"]}', what)
             rows.append(f'<tr data-status="{esc(st)}"><th scope="row">{what}{text}</th>'
-                        f'<td class="num" data-l="Met">{met}</td><td data-l="Basis">{basis}</td></tr>')
+                        f'<td class="num" data-l="Result">{met}</td><td data-l="Basis">{basis}</td></tr>')
         status, value, state = viability(m)
         tag = "" if rec.get("gone") else state_tag(state, surface=True)
         out.append(f'<div class="mission" data-status="{esc(status)}"><h3>{name}</h3>{about}'
                    f'<p class="verdict"><span class="k">Viability</span> {value} {tag}</p>'
                    '<table class="tbl gates"><colgroup><col class="g1"><col class="g2"><col class="g4"></colgroup>'
-                   '<thead><tr><th scope="col">Condition</th><th scope="col" class="num">Met</th>'
+                   '<thead><tr><th scope="col">Criterion</th><th scope="col" class="num">Result</th>'
                    f'<th scope="col">Basis</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
     return f'<div class="missions">{"".join(out)}</div>'
 
@@ -1521,13 +1567,6 @@ def _squash(s) -> str:
 
 # ---------------------------------------------------------------- the summary: one list of label, value, detail, state
 
-def _class_word(c: str) -> str:
-    group = draws_mod.class_group(c) or ""
-    if group in CLASS_WORDS:
-        return CLASS_WORDS[group]
-    return OTHER_CLASS_WORDS.get(str(c).strip()[:1].upper(), "Other type")
-
-
 def cited(sources: dict, f: dict) -> str:
     """Whom a value is cited to in a summary: its source, or, for a published paper, the paper."""
     if f.get("source") == "curated" and f.get("ref"):
@@ -1554,7 +1593,7 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
     items = []
     gone = rec.get("gone") or {}
     if gone:                                # first, so nothing below reads as if it were still there
-        items.append(("Gone", date(gone["date"]) if gone.get("date") else "Yes", gone.get("text") or "", None))
+        items.append(("Impacted Earth", date(gone["date"]) if gone.get("date") else "Yes", std(gone.get("text") or ""), None))
     items.append((PROPERTIES, GROUP, "", None))
     # diameter: the value the size row rests on, its range and whose it is
     srow = rows.get("size") or {}
@@ -1573,7 +1612,7 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
         k, unit = scale_for("size", "", "m", s["hi"])
         items.append(("Diameter", estimate_span(s["lo"] * k, s["hi"] * k) + f" {u(unit)}", ESTIMATE_RANGE, sstate))
     else:
-        items.append(("Diameter", "None", "no brightness on file", None))
+        items.append(("Diameter", "None", "no absolute magnitude listed", None))
     # spin: the period the row rests on
     prow = rows.get("spin") or {}
     pstate = prow.get("state", "unchecked")
@@ -1581,7 +1620,7 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
     adopted = _first(prow.get("facts", []), lambda f: used(f) and _is_period(f))
     if f:
         k, unit = scale_for("spin", "", f["unit"], f["value"])
-        items.append(("Spin", f'{num(f["value"] * k)} {u(unit)}', f"time for one turn, {cited(sources, f)}", pstate))
+        items.append(("Rotation period", f'{num(f["value"] * k)} {u(unit)}', cited(sources, f), pstate))
     elif pstate == "measured" and prow.get("conflicts") and adopted:
         # the period the ledger uses first, then each other period that disagrees with it ("250 h or 2.02 h")
         sec = lambda g: g["value"] * TIME_S[g["unit"]]
@@ -1592,7 +1631,7 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
                 k, unit = scale_for("spin", "", g["unit"], g["value"])
                 said.append(f'{num(g["value"] * k)} {u(unit)}')
         who = f", {cited(sources, adopted)}" if len(said) == 1 else ""
-        items.append(("Spin", " or ".join(said), f"time for one turn{who}; sources disagree", pstate))
+        items.append(("Rotation period", " or ".join(said), f"sources disagree{who}", pstate))
     elif pstate == "measured":
         raise ValueError(f"{rec.get('designation')}: a measured spin row with no period to show ({why})")
     elif pstate == "limit":
@@ -1601,16 +1640,16 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
         shown = bound
         if shown:
             k, unit = scale_for("spin", "", shown["unit"], shown["value"])
-            items.append(("Spin", f'{BOUND_SIGN.get(bound["kind"], "")}{num(shown["value"] * k)} {u(unit)}',
-                          f"time for one turn, a bound; {cited(sources, shown)}", pstate))
+            items.append(("Rotation period", f'{BOUND_SIGN.get(bound["kind"], "")}{num(shown["value"] * k)} {u(unit)}',
+                          f"limit, {cited(sources, shown)}", pstate))
         else:
             raise ValueError(f"{rec.get('designation')}: a spin bound with no period")
     else:
         p = (prow.get("prior") or {}).get("p_fast_2_2h", summ.get("p_fast_2_2h"))
         if is_num(p):
-            items.append(("Spin", f"{esc(chance(p))} under {SPIN_SHARES[0][1]}", "time for one turn", pstate))
+            items.append(("Rotation period", f"{esc(chance(p))} under {SPIN_SHARES[0][1]}", "probability, from H", pstate))
         else:
-            items.append(("Spin", "None", "no brightness on file", None))
+            items.append(("Rotation period", "None", "no absolute magnitude listed", None))
     # composition: the class (or reflectivity) the surface row rests on, or the shares at this brightness
     crow = rows.get("surface") or {}
     cstate = crow.get("state", "unchecked")
@@ -1620,19 +1659,21 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
     # Composition is its class. A measured reflectivity alone does not give one: it narrows the estimate, which is
     # shown as an estimate; the reflectivity itself is in the Data section.
     if cstate in ("measured", "limit") and cls:
-        items.append(("Composition", esc(_class_word(cls["value"])), cited(sources, cls), cstate))
+        group = draws_mod.class_group(cls["value"])
+        complex_ = CLASS_LABELS.get(group, "") if group != "other" else ""
+        items.append(("Taxonomic class", esc(cls["value"]), ", ".join(x for x in (complex_, cited(sources, cls)) if x), cstate))
     else:
         measured_alb = cstate in ("measured", "limit")
         if measured_alb:
             cstate = "prior"
         sh = (crow.get("prior") or {}).get("shares") or summ.get("class") or {}
         if all(is_num(sh.get(c)) for c in ("S", "C", "X", "other")):
-            items.append(("Composition", f"{hundredths(sh['S'])}% stony",
-                          f"{hundredths(sh['X'])}% possibly metallic, {hundredths(sh['C'])}% carbon-rich, "
-                          f"{hundredths(sh['other'])}% other", cstate))
+            order = sorted(("S", "C", "X", "other"), key=lambda c: -sh[c])
+            said = lambda c: f"{hundredths(sh[c])}% {CLASS_LABELS[c] if c != 'other' else 'other'}"
+            items.append(("Taxonomic class", said(order[0]), ", ".join(said(c) for c in order[1:]), cstate))
         else:
-            items.append(("Composition", "Not classified", "no class on file", None) if measured_alb
-                         else ("Composition", "None", "no brightness on file", None))
+            items.append(("Taxonomic class", "Not classified", "no class on file", None) if measured_alb
+                         else ("Taxonomic class", "None", "no absolute magnitude listed", None))
     # mass: nobody measures it here; it follows from the diameter and a density, the asteroid's own where one is on file
     m = _q(summ.get("mass_t"))
     if m:
@@ -1640,15 +1681,15 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
         if rho is not None:
             # both inputs measured: the mass is as measured as its diameter; else it is no better than the diameter
             state = "measured" if sstate == "measured" else sstate if sstate != "limit" else "prior"
-            said = f"{ESTIMATE_RANGE}, from its diameter and density"
+            said = f"{ESTIMATE_RANGE}, from its diameter and bulk density"
         else:
-            state, said = "prior", f"{ESTIMATE_RANGE}, from its diameter and a density for its class"
+            state, said = "prior", f"{ESTIMATE_RANGE}, from its diameter and the bulk density of its class"
         items.append(("Mass", amount(m[0], m[1], u("t")), said, state))
     # Δv
     dv, days = delta_v(rec), trip_days(rec)
     # no state mark: JPL gives every asteroid's Δv, so the mark would answer nothing
     items.append((f'<abbr title="{esc(DV_TITLE)}">Δv</abbr>', f'{dv:.3f} {u("km/s")}' if dv is not None else "None",
-                  f"{count(days)} d round trip" if days is not None else "", None))
+                  f"minimum-Δv round trip, {count(days)} d" if days is not None else "", None))
     # mission viability, under its own heading: Yes, No or the chance, its state, and what it needs
     items.append((VIABILITY, GROUP, "", None))
     for mid, name in MISSION_LABELS.items():
@@ -1658,24 +1699,27 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
             continue
         status, value, state = viability(mm)
         if gone:
-            items.append((name, value, "it no longer exists", None))
+            items.append((name, value, "impacted Earth", None))
             continue
         items.append((name, value, html.unescape(needs(mm, status)), state))
     # the one observation that would most change a viability
     o = rec.get("observe")
     if o:
-        what = cap(obs_name(observations, o.get("best"), surface=True) or o.get("best") or "")
+        what = cap(std(obs_name(observations, o.get("best")) or o.get("best") or ""))
         w = o.get("window") or {}
         kind, said = next_window(rec)
         if kind == "Next window":
-            detail = f"no window: JPL lists {said[:1].lower() + said[1:]}"
+            detail = "no observing window " + re.sub(r"^none\s+", "", said[:1].lower() + said[1:])
         elif kind:
             detail = said[:1].lower() + said[1:]
         else:
             detail = "; ".join(x for x in (o.get("needs") or "", f"window {w['start']} to {w['end']}"
                                            if w.get("start") and w.get("end") else "") if x)
         items.append((BEST_NEXT, GROUP, "", None))
-        items.append((esc(what), "", detail, None))       # the observation is the row's name; what it takes, its detail
+        gate, mission = settles(rec)
+        decides = f"decides {gate[:1].lower() + gate[1:]}, {mission}" if gate else ""
+        detail = "; ".join(x for x in (decides, detail) if x)
+        items.append((esc(what), "", detail, None))       # the observation is the row's name; what it decides and takes, its detail
     else:
         items.append((BEST_NEXT, GROUP, "", None))
         items.append(("None", "", "" if gone else nothing_ranked(rec), None))
@@ -1699,8 +1743,8 @@ def summary_list(items: list) -> str:
 
 # ---------------------------------------------------------------- the entry
 
-TOC = (("data", "Data"), ("difficulty", "Difficulty"), ("value", "Metal and water"),
-       ("settle", BEST_NEXT), ("missions", VIABILITY), ("sources", "Sources"))
+TOC = (("data", "Data"), ("difficulty", "Difficulty steps"), ("value", "Resource estimate"),
+       ("missions", VIABILITY), ("sources", "Sources"))
 
 
 def value_title(rec: dict) -> str:
@@ -1709,8 +1753,8 @@ def value_title(rec: dict) -> str:
     val = rec.get("value") or {}
     ids = val.get("statement_ids") or []
     if val.get("sample") and ids and all(str(i).startswith(("water", "sample")) for i in ids):
-        return "Water"
-    return "Metal and water"
+        return "Resource estimate: water"
+    return "Resource estimate"
 
 
 def entry(rec: dict, sources: dict, observations: dict | None = None, gates: dict | None = None,
@@ -1730,12 +1774,17 @@ def entry(rec: dict, sources: dict, observations: dict | None = None, gates: dic
     implied = (rec["rows"].get("size") or {}).get("state") == "measured"
     data_date = data_date or rec.get("data_date") or ""
     push, density = split_density(rec["rows"].get("push") or {"state": "unchecked"})
-    rows = "".join(row(rid, push if rid == "push" else rec["rows"].get(rid) or {"state": "unchecked"}, summary, sources,
+    tracking = dict(rec["rows"].get("tracking") or {"state": "unchecked"})
+    if rec.get("gone") and tracking.get("note"):
+        # the summary says once that it hit Earth; the orbit row does not say it again
+        tracking["note"] = " ".join(x for x in [tracking["note"].replace(rec["gone"].get("text") or "", "").strip()] if x) or None
+    given = {"push": push, "tracking": tracking}
+    rows = "".join(row(rid, given.get(rid) or rec["rows"].get(rid) or {"state": "unchecked"}, summary, sources,
                        implied and rid == "surface", (gates or {}).get(rid, ()), data_date) for rid in ROWS)
     if density:
         rows += row("density", density, summary, sources)
-    # no observation ranked: the summary's one line says why, so the section would only repeat it
-    heads = tuple((a, value_title(rec) if a == "value" else b) for a, b in TOC if a != "settle" or rec.get("observe"))
+    # the next observation is the summary's, once: no section repeats it
+    heads = tuple((a, value_title(rec) if a == "value" else b) for a, b in TOC)
     toc = "".join(f'<li><a href="#{a}">{b}</a></li>' for a, b in heads)
     return (
         f'<main id="entry" class="page entry" data-key="{esc(rec["key"])}">'
@@ -1744,9 +1793,8 @@ def entry(rec: dict, sources: dict, observations: dict | None = None, gates: dic
         f'<details class="toc-m"><summary>On this page</summary><ul>{toc}</ul></details>'
         f'<div class="sum">{rock(rec, sources)}{summary_list(summary_items(rec, sources, observations))}</div>'
         f'</section>'
-        + define(_sections(toc, heads, [body for (a, _), body in zip(TOC, (
-            rows, ladder(rec.get("ladder") or []), value(rec), observe(rec, observations, sources) if rec.get("observe") else "",
-            missions(rec), sources_table(used_sources(rec), sources, entry=True))) if a != "settle" or rec.get("observe")]))
+        + define(_sections(toc, heads, [rows, ladder(rec.get("ladder") or []), value(rec), missions(rec),
+                                        sources_table(used_sources(rec), sources, entry=True)]))
         + '</main>'
     )
 

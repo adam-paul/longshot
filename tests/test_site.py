@@ -21,7 +21,7 @@ from tests import sample_records as sample
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 CSS = (Path(gen.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
-SUMMARY_LABELS = ["Diameter", "Spin", "Composition", "Mass", "Δv", "Surface mining", "Asteroid capture"]
+SUMMARY_LABELS = ["Diameter", "Rotation period", "Taxonomic class", "Mass", "Δv", "Surface mining", "Asteroid capture"]
 # the summary's three sections (docs/design.md section 5); the last holds one row named for the observation, or None
 SUMMARY_GROUPS = ["Properties", "Mission viability", "Next observation"]
 
@@ -106,7 +106,7 @@ UNIT = r"(?:km/s|au/d²|au/Myr|kg/m³|m²/kg|km|min|mag|kg|m|h|s|d|t)(?![A-Za-z]
 # nothing is on file, as if every source had been asked.
 SAYS_NOT_MEASURED = {
     "size": re.compile(r"no measured size|size (is )?not measured|no (diameter|size) on file", re.I),
-    "spin": re.compile(r"no measured (period|spin)|(spin|period) (is )?not measured|no spin period on file", re.I),
+    "spin": re.compile(r"no measured (period|spin)|(spin|period) (is )?not measured|no (spin|rotation) period on file", re.I),
 }
 # The words docs/design.md section 3 retires: none may appear on any page.
 RETIRED = re.compile(r"\b(not measured|limit only|untested|would settle most|chance of passing|under 1%|over 99%|gates?|priors?|visitors?|survey-recovery|older than this object|U column|on disk|hand-entered|see entry|check first|our line|metal or rock)\b", re.I)
@@ -118,7 +118,7 @@ def observation(oid: str) -> str:
 
 
 def plain_observation(oid: str) -> str:
-    """An observation's plain name, as the front page and an entry's summary give it."""
+    """An observation's plain name, as the front page's controls give it."""
     return {o["id"]: o.get("plain") or o["label"] for o in method.load().observe["observations"]}.get(oid, oid)   # an id it does not list: as it is
 
 
@@ -454,9 +454,9 @@ class SiteTest(unittest.TestCase):
             if r.name:
                 self.assertEqual(ident["Designation"], r.designation)
             # the price tag is named for what it holds; with no observation ranked there is no section to repeat that
+            # the next observation is the summary's, once: no section repeats it
             self.assertEqual([a.text() for a in main.find("nav", cls="toc")[0].find("a")],
-                             ["Data", "Difficulty", t.value_title(dataclasses.asdict(r))]
-                             + (["Next observation"] if r.observe else []) + ["Mission viability", "Sources"])
+                             ["Data", "Difficulty steps", t.value_title(dataclasses.asdict(r)), "Mission viability", "Sources"])
             for a in main.find("nav", cls="toc")[0].find("a"):
                 self.assertEqual(len(main.find(id=a.attrs["href"][1:])), 1)
             # links inside the liftable element: its own anchors, the outside world, and the method page at its
@@ -475,13 +475,14 @@ class SiteTest(unittest.TestCase):
         for r in sample.RECORDS:
             s = self.summary(r.key)
             want = SUMMARY_LABELS if r.summary.get("mass_t") else [x for x in SUMMARY_LABELS if x != "Mass"]
-            obs = plain_observation(r.observe["best"]) if r.observe else "None"
+            obs = t.std({o["id"]: o["label"] for o in method.load().observe["observations"]}.get(r.observe["best"], r.observe["best"])) \
+                if r.observe else "None"                                            # its name in the field's terms
             self.assertEqual(list(s), want + [obs[:1].upper() + obs[1:]], r.key)
             self.assertEqual(s[list(s)[-1]][0].text(), "", r.key)      # the next observation's row has no value
             groups = [tr.text() for tr in self.entry(r.key).find("table", cls="sumlist")[0].find("tr") if "grp" in tr.classes]
             self.assertEqual(groups, SUMMARY_GROUPS, r.key)
             # the surface's two states: a bound is measured, and not checked is estimated
-            for name, row_id in (("Diameter", "size"), ("Spin", "spin"), ("Composition", "surface")):
+            for name, row_id in (("Diameter", "size"), ("Rotation period", "spin"), ("Taxonomic class", "surface")):
                 if s[name][0].text() not in ("None", "Not classified"):
                     want_word = t.SURFACE_WORDS[r.rows[row_id].state]
                     if row_id == "surface" and not any(f.used and f.label == "class" for f in r.rows["surface"].facts):
@@ -491,49 +492,50 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(s["Δv"][2].text(), "", r.key)       # JPL's for every asteroid: no state mark
         a = self.summary("s0000001")
         self.assertEqual(a["Diameter"][0].text(), "3.1–13 m")
-        self.assertEqual(a["Diameter"][1].text(), "90% range")
-        self.assertEqual(a["Spin"][0].text(), "92.52 s")
-        self.assertEqual(a["Spin"][1].text(), "time for one turn, Ondřejov photometry table")
+        self.assertEqual(a["Diameter"][1].text(), "90% interval")
+        self.assertEqual(a["Rotation period"][0].text(), "92.52 s")
+        self.assertEqual(a["Rotation period"][1].text(), "Ondřejov photometry table")
         self.assertEqual(a["Δv"][0].text(), "4.620 km/s")
-        self.assertEqual(a["Δv"][1].text(), "354 d round trip")
+        self.assertEqual(a["Δv"][1].text(), "minimum-Δv round trip, 354 d")
         # a viability is a value with its state: a chance is estimated, and says which conditions are still open;
         # No is measured, and says which conditions a measurement fails
         capture = [a["Asteroid capture"][i].text() for i in range(3)]
         self.assertEqual((capture[0], capture[2]), ("41%", "Estimated"))
-        self.assertTrue(capture[1].startswith("needs "), capture[1])
+        self.assertTrue(capture[1].startswith("undecided: "), capture[1])
         self.assertEqual((a["Surface mining"][0].text(), a["Surface mining"][2].text()), ("No", "Measured"))
         self.assertEqual(len(a["Surface mining"][2].find("i", cls="g-measured")), 1)
-        self.assertEqual(a["Surface mining"][1].text(), "needs diameter ≥ 40 m and spin period ≥ 2.2 h")
+        self.assertEqual(a["Surface mining"][1].text(), "fails diameter ≥ 40 m; rotation period ≥ 2.2 h")
         nxt = self.next_observation("s0000001")
-        self.assertEqual(nxt[0], plain_observation("size"))     # its plain name on the surface, as the row's name
+        self.assertEqual(nxt[0], t.std(observation("size")))     # its name in the field's terms, as the row's name
+        self.assertTrue(nxt[1].text().startswith("decides diameter ≤ 10 m, asteroid capture; "), nxt[1].text())
         self.assertIn("window 2027-02-10 to 2027-04-02", nxt[1].text())
         yes = self.summary("s0000005")["Surface mining"]
         self.assertEqual([yes[i].text() for i in range(3)], ["Yes", "", "Measured"])
-        self.assertEqual(self.summary("s0000005")["Composition"][0].text(), "Carbon-rich")
+        self.assertEqual(self.summary("s0000005")["Taxonomic class"][1].text().split(",")[0], "C-complex")
         self.assertEqual(self.summary("s0000002")["Diameter"][1].text(), "50–85 m (±1σ), SsODNet")
         self.assertEqual(self.summary("s0000003")["Diameter"][0].text(), "≤ 200 m")          # a bound, measured
         self.assertEqual(self.summary("s0000003")["Diameter"][2].text(), "Measured")
-        self.assertEqual(self.summary("s0000008")["Spin"][0].text(), "≥ 4 h")
-        self.assertEqual(self.summary("s0000008")["Spin"][2].text(), "Measured")
-        # an estimated spin: the chance with what it is the chance of, in the value; the time for one turn its detail
-        self.assertEqual(self.summary("s0000009")["Spin"][0].text(), "94% under 2.2 h")
-        self.assertEqual(self.summary("s0000009")["Spin"][1].text(), "time for one turn")
+        self.assertEqual(self.summary("s0000008")["Rotation period"][0].text(), "≥ 4 h")
+        self.assertEqual(self.summary("s0000008")["Rotation period"][2].text(), "Measured")
+        # an estimated rotation period: the probability with what it is the probability of; what it rests on, its detail
+        self.assertEqual(self.summary("s0000009")["Rotation period"][0].text(), "94% under 2.2 h")
+        self.assertEqual(self.summary("s0000009")["Rotation period"][1].text(), "probability, from H")
         # the lightcurve database's period prints like any other, with its source: never "On file"
-        self.assertEqual(self.summary("s0000004")["Spin"][0].text(), "5.432 h")
-        self.assertEqual(self.summary("s0000004")["Spin"][1].text(), f"time for one turn, {t.source_name(srcs(), 'lcdb')}")
+        self.assertEqual(self.summary("s0000004")["Rotation period"][0].text(), "5.432 h")
+        self.assertEqual(self.summary("s0000004")["Rotation period"][1].text(), t.source_name(srcs(), "lcdb"))
         self.assertFalse(any(v[0].text() == "On file" for r in sample.RECORDS for v in self.summary(r.key).values()))
         # sources disagree: each period, the one the ledger uses first, and that the sources disagree
-        self.assertEqual(self.summary("s0000003")["Spin"][0].text(), "2.02 h or 72.72 s")
-        self.assertEqual(self.summary("s0000003")["Spin"][1].text(), "time for one turn; sources disagree")
+        self.assertEqual(self.summary("s0000003")["Rotation period"][0].text(), "2.02 h or 72.72 s")
+        self.assertEqual(self.summary("s0000003")["Rotation period"][1].text(), "sources disagree")
         one = dataclasses.asdict(sample.RECORDS[2])
         one["rows"]["spin"]["facts"][1]["source"] = "lcdb"           # whichever source gives it, every period prints
-        (spin,) = [i for i in t.summary_items(one, srcs()) if i[0] == "Spin"]
-        self.assertEqual(tuple(re.sub(r"<[^>]+>", "", x) for x in spin[1:3]), ("2.02 h or 72.72 s", "time for one turn; sources disagree"))
+        (spin,) = [i for i in t.summary_items(one, srcs()) if i[0] == "Rotation period"]
+        self.assertEqual(tuple(re.sub(r"<[^>]+>", "", x) for x in spin[1:3]), ("2.02 h or 72.72 s", "sources disagree"))
         # the missions' verdicts are said once, under Missions: here only why nothing is ranked
         self.assertEqual(self.next_observation("s0000005")[1].text(), "viability rests on measurements for every mission type")
         # no brightness: nothing to estimate from, and no state is claimed
         f = self.summary("s0000006")
-        self.assertEqual([f["Diameter"][i].text() for i in range(3)], ["None", "no brightness on file", ""])
+        self.assertEqual([f["Diameter"][i].text() for i in range(3)], ["None", "no absolute magnitude listed", ""])
         # Δv is spelled out where it is abbreviated
         (th,) = [th for th in self.entry("s0000001").find("table", cls="sumlist")[0].find("th") if th.text() == "Δv"]
         self.assertEqual(th.find("abbr")[0].attrs["title"], t.DV_TITLE)
@@ -551,10 +553,10 @@ class SiteTest(unittest.TestCase):
         root = parse(t.entry(rec, srcs())).root
         rows = {n.attrs["data-row"]: n for n in root.find("section", cls="row")}
         self.assertEqual(list(rows), list(ROWS) + ["density"])
-        self.assertNotIn("Density", rows["push"].text())
+        self.assertNotIn("Bulk density", rows["push"].text())
         self.assertNotIn(note, rows["push"].text())
         dens = rows["density"]
-        self.assertEqual(dens.find("h3")[0].text(), "Density")
+        self.assertEqual(dens.find("h3")[0].text(), "Bulk density")
         self.assertEqual(dens.find("div", cls="rh")[0].find("span", cls="st")[0].text(), "Measured")
         self.assertIn("1,194", dens.text())
         self.assertIn("not used", dens.text())
@@ -607,7 +609,7 @@ class SiteTest(unittest.TestCase):
             # the summary is the surface: an unchecked row is an estimate, with the estimate's mark, as is the mass
             # that rests on it. The source not checked is the entry's to name, below.
             s = self.summary(r.key)
-            for name, row_id in (("Diameter", "size"), ("Spin", "spin"), ("Composition", "surface")):
+            for name, row_id in (("Diameter", "size"), ("Rotation period", "spin"), ("Taxonomic class", "surface")):
                 if r.rows[row_id].state == "unchecked":
                     self.assertEqual(s[name][2].text(), "Estimated", (r.key, name))
                     self.assertEqual([sorted(g.classes) for g in s[name][2].find("i")], [["g", "g-prior"]])
@@ -619,7 +621,7 @@ class SiteTest(unittest.TestCase):
         """Measured is said, and its glowing outline drawn, only for a row a source gives a value for."""
         for r in sample.RECORDS:
             s = self.summary(r.key)
-            for name, row_id in (("Diameter", "size"), ("Spin", "spin"), ("Composition", "surface")):
+            for name, row_id in (("Diameter", "size"), ("Rotation period", "spin"), ("Taxonomic class", "surface")):
                 state = r.rows[row_id].state
                 cell = s[name][2]
                 if state in ("prior", "unchecked"):
@@ -655,7 +657,7 @@ class SiteTest(unittest.TestCase):
                 if row_id == "size":
                     self.assertIn(f"diameter estimated, median", said_here, r.key)
                 else:
-                    self.assertIn("spin period estimated", said_here, r.key)
+                    self.assertIn("rotation period estimated", said_here, r.key)
             if "size" in unchecked:
                 # an estimate's line: the same half-bright outline as any estimate, never dashed like a bound
                 self.assertIn("s-prior", figure.classes)
@@ -663,9 +665,9 @@ class SiteTest(unittest.TestCase):
         self.assertGreaterEqual(seen, 3)
         # a row that was checked and holds nothing still says so
         self.assertIn("diameter estimated", self.entry("s0000001").find("svg")[0].attrs["aria-label"])
-        self.assertIn("not turning: no spin period on file", self.entry("s0000008").find("svg")[0].attrs["aria-label"])
+        self.assertIn("not turning: no rotation period on file", self.entry("s0000008").find("svg")[0].attrs["aria-label"])
         # the check itself: it would catch the words it is there to catch
-        self.assertIsNotNone(SAYS_NOT_MEASURED["spin"].search("not turning: no spin period on file"))
+        self.assertIsNotNone(SAYS_NOT_MEASURED["spin"].search("not turning: no rotation period on file"))
         self.assertIsNotNone(SAYS_NOT_MEASURED["size"].search("2099 QQ8, size not measured, typical outline"))
 
     def test_an_unchecked_source_is_not_shown(self):
@@ -720,7 +722,7 @@ class SiteTest(unittest.TestCase):
         spin = self.rows("s0000004")["spin"].text()
         self.assertIn("5.432", spin)
         self.assertIn("2+", spin)
-        self.assertIn(sample.SOURCES["lcdb"].name, spin)
+        self.assertIn(t.short_name(srcs(), "lcdb"), spin)
         self.assertIn("animation-duration", d)
         # E: its value differs from JPL's: both print, each under its own source
         e = self.rows("s0000005")["spin"].text()
@@ -728,7 +730,7 @@ class SiteTest(unittest.TestCase):
         self.assertIn("4.29 h", e)
         # B: graded unreliable there: the period prints with its grade, and the row stays estimated
         b = self.rows("s0000002")["spin"].text()
-        self.assertIn("grade 1+, unreliable", b)
+        self.assertIn("U = 1+, unreliable", b)
         self.assertNotIn("Not shown", d + self.pages["a/s0000002.html"])
 
     def test_every_fact_names_its_source_and_a_shared_source_is_printed_once(self):
@@ -744,29 +746,38 @@ class SiteTest(unittest.TestCase):
                     trs = tb.find("tr")
                     after = [k for k in tb.parent.kids if isinstance(k, Node)]
                     nxt = after[after.index(tb) + 1] if after.index(tb) + 1 < len(after) else None
+                    cells = [tr.find("td", cls="s")[0] for tr in trs]
                     if nxt is not None and "srcline" in nxt.classes:
-                        self.assertGreater(len(trs), 1)
-                        self.assertTrue(all(tr.find("td", cls="s")[0].text() == "" for tr in trs))
-                        self.assertEqual(len(nxt.find("a")), 1)
+                        # the source most lines share, once under the table; a line from another names its own
+                        self.assertGreater(sum(1 for c in cells if c.text() == ""), 1)
+                        self.assertGreater(sum(1 for c in cells if c.text() == "") * 2, len(cells))
+                        self.assertGreaterEqual(len(nxt.find("a")), 1)
                     else:
-                        for tr in trs:
-                            self.assertEqual(len(tr.find("td", cls="s")[0].find("a")), 1, (r.key, row_id))
+                        for c in cells:
+                            self.assertTrue(c.text(), (r.key, row_id))
 
     def test_labels_and_grades_are_words(self):
         rows = self.rows("s0000009")
         labels = lambda n: [th.text() for th in n.find("th")]
-        self.assertIn("Observed over", labels(rows["tracking"]))
+        self.assertIn("Data arc", labels(rows["tracking"]))
         self.assertIn("Orbit condition code", labels(rows["tracking"]))   # the full term, not "orbit code"
         self.assertNotRegex(rows["tracking"].text(), r"[Oo]rbit code")
-        self.assertEqual(labels(rows["push"])[0].split(",")[0], "Radiation pressure")
-        self.assertEqual(labels(rows["push"])[1].split(",")[0], "Yarkovsky drift")
+        self.assertEqual(labels(rows["push"])[0].split(",")[0], "A1 (radial)")
+        self.assertEqual(labels(rows["push"])[1].split(",")[0], "A2 (transverse)")
         self.assertEqual(labels(rows["size"])[0], "Absolute magnitude (H)")
-        self.assertEqual(labels(rows["reach"])[0], "Δv, cheapest round trip")
-        self.assertEqual(labels(rows["surface"])[0], "Reflectivity, estimated")
+        self.assertEqual(labels(rows["reach"]), ["Δv, minimum-Δv round trip", "Duration, minimum-Δv round trip"])
+        # with both of JPL's trajectories on file, one table of trajectory by Δv and duration
+        full = [{"label": a, "value": v, "unit": u, "source": "jpl-nhats", "ref": "orbit solution 9"}
+                for a, v, u in (("delta-v", 6.107, "km/s"), ("trip at lowest delta-v", 362, "d"),
+                                ("delta-v of shortest trip", 11.969, "km/s"), ("shortest trip", 154, "d"))]
+        traj = parse(t.trajectories(full, srcs())).root
+        self.assertEqual([[c.text() for c in tr.kids if isinstance(c, Node)] for tr in traj.find("tbody")[0].find("tr")],
+                         [["Minimum Δv", "6.107 km/s", "362 d"], ["Minimum duration", "11.969 km/s", "154 d"]])
+        self.assertEqual(labels(rows["surface"])[0], "Geometric albedo, estimated")
         # an upstream tag is printed in words
         self.assertIn("spacecraft", self.rows("s0000005")["size"].text())
         self.assertNotIn("SPACE", self.pages["a/s0000005.html"])
-        self.assertEqual(t.label("spin", "period"), "spin period")
+        self.assertEqual(t.label("spin", "period"), "rotation period")
         # how a value was found, in words: no catalogue code, no scheme name, no period type (docs/design.md section 7)
         for tag, words in (("SPACE", "spacecraft"), ("NEATM", "thermal model"), ("TPM", "thermophysical model"),
                            ("Astrometry(O+R)", "fit to optical and radar positions"), ("Astrometry(O)", "fit to optical positions"),
@@ -780,7 +791,7 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(t.grade("surface", tag), words)
         self.assertEqual(t.fact_note("synodic, LC"), "lightcurve")
         self.assertEqual(t.fact_note("sidereal, LCI"), "lightcurve inversion")
-        self.assertEqual(t.grade("spin", "2-"), "grade 2−")
+        self.assertEqual(t.grade("spin", "2-"), "U = 2−")        # the LCDB's quality code
         self.assertEqual(t.grade("spin", None), "")
 
     def test_parentheses_are_conventional(self):
@@ -807,7 +818,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(len(g.find("polygon")), 3)                       # the size range as nested outlines
         self.assertEqual([sorted(p.classes) for p in g.find("polygon")], [["edge"], ["mid", "s-prior"], ["edge", "in"]])
         # the caption says what the outlines are; the summary beside it gives the figures
-        self.assertEqual(a.find("figcaption")[0].text(), "Outlines: median estimate, and 90% range")
+        self.assertEqual(a.find("figcaption")[0].text(), "Outlines: median estimate, and 90% interval")
         self.assertEqual(len(a.find("g", cls="scale")), 1)
         # the glow means measured: a halo under the line of a measured size, and nowhere else
         measured = self.entry("s0000007").find("figure")[0]
@@ -821,9 +832,9 @@ class SiteTest(unittest.TestCase):
         self.assertEqual([sorted(p.classes) for p in limit], [["mid", "s-limit"]])
         self.assertEqual(self.entry("s0000005").find("g", cls="turn")[0].attrs["style"], "animation-duration:15470s")
         # no usable period, no animation: graded too low, sources disagree, held back, only a bound, not checked
-        for key, why in (("s0000002", "no spin period good enough to use"), ("s0000003", "sources disagree on the spin period"),
-                         ("s0000008", "no spin period on file"),
-                         ("s0000009", "spin period estimated")):
+        for key, why in (("s0000002", "no rotation period with U ≥ 2−"), ("s0000003", "sources disagree on the rotation period"),
+                         ("s0000008", "no rotation period on file"),
+                         ("s0000009", "rotation period estimated")):
             fig = self.entry(key).find("figure")[0]
             self.assertEqual(fig.find("g", cls="turn"), [], key)
             self.assertIn(f"not turning: {why}", fig.find("svg")[0].attrs["aria-label"], key)
@@ -881,12 +892,12 @@ class SiteTest(unittest.TestCase):
         (line,) = size.find("tr", cls="pr")
         self.assertEqual(line.find("th")[0].text(), "Diameter, estimated")
         self.assertEqual(line.find("td", cls="v")[0].text(), "3.1–13 m")     # the range is the value
-        self.assertEqual(line.find("td", cls="r")[0].text(), "90% range")    # and it says what range it is
+        self.assertEqual(line.find("td", cls="r")[0].text(), "90% interval")    # and it says what range it is
         self.assertNotIn("6.2", size.text())                                       # no single figure beside it
         surface = self.rows("s0000008")["surface"].find("tr", cls="pr")[0]
         self.assertEqual((surface.find("th")[0].text(), surface.find("td", cls="v")[0].text()),
-                         ("Reflectivity, estimated", "5.0–45%"))       # two significant figures each end
-        self.assertEqual(surface.find("td", cls="r")[0].text(), "90% range")
+                         ("Geometric albedo, estimated", "0.050–0.45"))       # two significant figures each end
+        self.assertEqual(surface.find("td", cls="r")[0].text(), "90% interval")
         # the shares and the spin's chances are tables, with the chances as percentages
         spin = self.rows("s0000009")["spin"].find("table", cls="odds")[0]
         self.assertEqual([[c.text() for c in tr.kids if isinstance(c, Node)] for tr in spin.find("tbody")[0].find("tr")],
@@ -900,9 +911,9 @@ class SiteTest(unittest.TestCase):
     def test_a_reflectivity_implied_by_a_measured_size_says_so(self):
         # G: the size is measured, so the reflectivity drawn for it follows from that size and H.
         line = self.rows("s0000007")["surface"].find("tr", cls="pr")[0]
-        self.assertEqual(line.find("td", cls="v")[0].text(), "30–140%")
-        self.assertEqual(line.find("td", cls="r")[0].text(), "90% range, from its diameter and H")
-        self.assertIn("over 100% is impossible", line.find("td", cls="q")[0].text())
+        self.assertEqual(line.find("td", cls="v")[0].text(), "0.30–1.4")
+        self.assertEqual(line.find("td", cls="r")[0].text(), "90% interval, from its diameter and H")
+        self.assertIn("above 1 is unphysical", line.find("td", cls="q")[0].text())
         # the population's reflectivity carries no such flag
         self.assertEqual(self.rows("s0000008")["surface"].find("tr", cls="pr")[0].find("td", cls="q")[0].text(), "")
 
@@ -960,90 +971,64 @@ class SiteTest(unittest.TestCase):
     def test_blocks(self):
         a = self.entry("s0000001")
         text = a.text()
-        for words in ("Finding it again", "Reaching it", "Working on it", "Finding anything in it", "Bringing any back",
-                      "Prices: list prices of 2026-11-20", "Counting the zeros, three in four hold under $310 thousand of it."):
+        for words in ("Recovery", "Accessibility", "Surface operations", "Resources", "Sample return",
+                      "Counting the zeros, three in four hold under $310 thousand of it."):
             self.assertIn(words, text)
-        rungs = a.find("ol", cls="ladder")[0].find("li")
-        self.assertEqual([li.attrs["data-status"] for li in rungs], [r["status"] for r in self.by_key["s0000001"].ladder])
-        # a step carries no state mark: it is not a value, and its sentence says what it rests on
-        self.assertEqual([li.find("span", cls="st") for li in rungs], [[]] * len(rungs))
-        self.assertIn("No estimate", self.entry("s0000006").find("section", id="value")[0].text())
+        self.assertIn("Not estimated", self.entry("s0000006").find("section", id="value")[0].text())
         # the mass is the summary's to say, once
         self.assertEqual(a.text().count("28–2,300"), 1)
         statuses = {m.attrs["data-status"] for r in sample.RECORDS for m in self.entry(r.key).find("div", cls="mission")}
         self.assertEqual(statuses, {"pass", "fail", "untested"})
-        # with no sentences from the pipeline the chance of nothing comes first, and no single dollar figure
-        b = self.entry("s0000002").find("section", id="value")[0].text()
-        self.assertLess(b.index("Chance of no separable metal"), b.index("That metal at list prices"))
-        self.assertIn("$20 million to $2.4 billion", b)
         # a mass range that crosses a million: "to", each end in its own scale
         self.assertIn("71,000 t to 3.6 million t", self.entry("s0000008").text())
 
-    def test_the_records_sentences_go_to_the_block_they_are_about(self):
-        """The chance of nothing first, in the record's own sentences; no grid of a hundred cells, whose shades
-        would give brightness a second meaning (docs/design.md section 4)."""
-        val = {"metal": {"p_nothing_lo": 0.3665, "p_nothing_hi": 0.427}, "iron_rich": {"p_lo": 0.01, "p_hi": 0.06},
-               "water": {"p_nothing_lo": 0.9465, "p_nothing_hi": 0.965}}
+    def test_the_resource_estimate_is_probabilities_and_percentiles(self):
+        """value.table as labelled lines: the probability of none first, then percentiles that count the asteroids with
+        none (so no line is a median), the iron-rich case, and water's 90% interval; no figure typed here."""
+        table = {"metal": {"rows": [{"id": "none", "label": "None", "of100": "37–43", "kg": None, "usd": None},
+                                    {"id": "over_q25", "label": "Over", "of100": "75", "kg": "13 kg", "usd": "$500 thousand"},
+                                    {"id": "under_q75", "label": "Under", "of100": "75", "kg": "400 kg", "usd": "$26 million"},
+                                    {"id": "iron_rich", "label": "Iron-rich", "of100": "≤2", "kg": "120 kg to 190 t",
+                                     "usd": "$3 million to $4 billion"}]},
+                 "water": {"rows": [{"id": "none", "label": "None", "of100": "94–97", "tonnes": None},
+                                    {"id": "some", "label": "The rest", "of100": None, "tonnes": "700–500,000 t"}]}}
         rec = dict(dataclasses.asdict(sample.RECORDS[0]))
-        rec["value"] = dict(rec["value"], **val, statement_ids=["metal_none", "metal_under", "water_none", "metal_cap"])
+        rec["value"] = dict(rec["value"], table=table)
         block = parse(t.value(rec)).root
-        self.assertEqual(block.find("div", cls="units"), [])
-        heads = [h.text() for h in block.find("h3")]
-        self.assertEqual(heads, ["Platinum-group metal, in metal grains", "Water, bound in minerals"])
-        said = [[li.text() for li in ul.find("li")] for ul in block.find("ul", cls="stm")]
-        self.assertEqual(said[1], [rec["value"]["statements"][2]])         # sentences go to the block they are about
-        self.assertNotIn("mean", t.value(rec).lower())
-
-    def test_price_tables_are_the_records_own_table(self):
-        """value.table is printed as it stands: its cells counted in 100, its rows and notes; no figure typed here."""
-        table = {"metal": {"cells": [{"id": "none", "label": "None", "n": 37}, {"id": "none_or_some", "label": "None or some", "n": 6},
-                                     {"id": "some", "label": "Some", "n": 51}, {"id": "iron_rich_or_not", "label": "Iron-rich or not", "n": 5},
-                                     {"id": "iron_rich", "label": "Iron-rich", "n": 1}],
-                           "rows": [{"id": "none", "label": "Hold none", "of100": "37 to 43", "kg": None, "usd": None},
-                                    {"id": "under_q75", "label": "3 in 4 hold under", "of100": None, "kg": "400 kg", "usd": "$26 million"}]},
-                 "water": {"cells": [{"id": "none", "label": "None", "n": 100}],
-                           "rows": [{"id": "none", "label": "Hold none", "of100": "all 100", "tonnes": None}]},
-                 "notes": ["Dollars count each metal only up to a tenth of a year's world mine supply."]}
-        rec = dict(dataclasses.asdict(sample.RECORDS[0]))
-        rec["value"] = dict(rec["value"], table=table, basis="USGS list prices")
-        block = parse(t.value(rec)).root
-        self.assertEqual(block.find("div", cls="units"), [])
         metal, water = block.find("table", cls="vt")
-        # the unit in the header: dollars there, not in the cells; a figure the record carries only as text keeps its own
-        self.assertEqual([th.text() for th in metal.find("thead")[0].find("th")], ["Holds", "Of 100", "Metal", "At list price ($)"])
-        self.assertEqual([[c.text() for c in tr.kids if isinstance(c, Node) and c.tag in ("th", "td")] for tr in metal.find("tbody")[0].find("tr")],
-                         [["Hold none", "37 to 43", "", ""], ["3 in 4 hold under", "", "400 kg", "26 million"]])
-        # a column with nothing in it is left out
-        self.assertEqual([c.text() for c in water.find("tbody")[0].find("td")], ["all 100"])
-        # with the amounts as numbers, one unit for the column, in its header
-        rows = [dict(table["metal"]["rows"][0], kg_n=None), dict(table["metal"]["rows"][1], kg_n=[400.0, 400.0]),
-                {"id": "under_q95", "label": "Under", "of100": "95", "kg": "4 t", "usd": "$240 million", "kg_n": [4000.0, 4000.0]}]
-        cells = parse(t._vtable("metal", rows)).root
-        self.assertEqual([th.text() for th in cells.find("th") if th.attrs.get("scope") == "col"],
-                         ["Holds", "Of 100", "Metal (kg)", "At list price ($)"])
-        self.assertEqual([td.text() for td in cells.find("td")][4:], ["400", "26 million", "95", "4,000", "240 million"])
-        notes = [p.text() for p in block.find("div", cls="foot-notes")[0].find("p")]
-        self.assertEqual(notes, [table["notes"][0], "Prices: USGS list prices"])
-        self.assertEqual(block.find("ul", cls="stm"), [])               # the table replaces the sentences
-        # a returned sample replaces the class odds: the record's sentences, no table
-        rec["value"] = dict(rec["value"], sample={"mission": "OSIRIS-REx"})
-        self.assertEqual(parse(t.value(rec)).root.find("table", cls="vt"), [])
+        line = lambda tb: [[c.text() for c in tr.kids if isinstance(c, Node) and c.tag in ("th", "td")]
+                           for tr in tb.find("tbody")[0].find("tr")]
+        self.assertEqual([th.text() for th in metal.find("thead")[0].find("th")], ["", "Amount", "At list price"])
+        self.assertEqual(line(metal), [["Probability of none", "37–43%"], ["25th percentile", "13 kg", "$500 thousand"],
+                                       ["75th percentile", "400 kg", "$26 million"], ["Probability iron-rich", "≤ 2%"],
+                                       ["Iron-rich, 90% interval", "120 kg to 190 t", "$3 million to $4 billion"]])
+        self.assertEqual(line(water), [["Probability of none", "94–97%"], ["If hydrated, 90% interval", "700–500,000 t"]])
+        self.assertNotIn("median", block.text().lower())
+        # the method behind it is on Method, once: one line of notes and a link
+        self.assertIn("/method#value", [a.attrs["href"] for a in block.find("a")])
+        # a returned sample replaces the class odds: the record's sentences, no table, and no line on the market
+        rec["value"] = dict(rec["value"], sample={"mission": "OSIRIS-REx"}, statements=["Water: at most 8 million t.", "As of 2026-11-21, we found nobody buying water in orbit."],
+                            statement_ids=["sample_water_at_most", "water_market"])
+        said = parse(t.value(rec)).root
+        self.assertEqual(said.find("table", cls="vt"), [])
+        self.assertEqual([li.text() for li in said.find("li")], ["Water: at most 8 million t."])
 
-    def test_the_last_rung_prints_its_two_amounts(self):
-        parts = [{"id": "grams", "label": "Grams", "word": "done", "text": "done three times, by space agencies."},
-                 {"id": "more_than_grams", "label": "Kilograms or tonnes", "word": "proposed", "text": "proposed, never built."}]
-        rung = {"rung": "brought_back", "status": "measured", "text": "Grams: done three times, by space agencies. "
-                "Kilograms or tonnes: proposed, never built.", "parts": parts}
-        li = parse(t.ladder([rung])).root.find("li")[0]
-        rows = [[c.text() for c in tr.kids if isinstance(c, Node) and c.tag in ("th", "td")] for tr in li.find("tbody")[0].find("tr")]
-        self.assertEqual(rows, [["Grams", "Done three times, by space agencies."], ["Kilograms or tonnes", "Proposed, never built."]])
-        self.assertEqual(li.find("p"), [])                              # said once, not again as a sentence
+    def test_the_steps_are_one_table(self):
+        """The difficulty steps: one table of step and basis, the step linked to where Method says what decides it,
+        no state mark: a step is not a value."""
+        rungs = self.by_key["s0000001"].ladder
+        table = self.entry("s0000001").find("table", cls="ladder")[0]
+        lines = table.find("tbody")[0].find("tr")
+        self.assertEqual([tr.find("th")[0].text() for tr in lines], [t.RUNG_LABELS[r["rung"]] for r in rungs])
+        self.assertEqual([tr.attrs["data-status"] for tr in lines], [r["status"] for r in rungs])
+        self.assertEqual([tr.find("a")[0].attrs["href"] for tr in lines], [f"/method#rung-{r['rung']}" for r in rungs])
+        self.assertEqual(table.find("span", cls="st"), [])
 
     def test_an_untested_chance_is_never_printed_as_certain(self):
         i = self.entry("s0000009")
         said = [m.find("p", cls="verdict")[0].text() for m in i.find("div", cls="mission")]
         self.assertEqual(said, ["Viability <1% Estimated", "Viability >99% Estimated"])
-        cells = [td for td in i.find("div", cls="mission")[0].find("td") if td.attrs.get("data-l") == "Met"]
+        cells = [td for td in i.find("div", cls="mission")[0].find("td") if td.attrs.get("data-l") == "Result"]
         # measured, then 0 of 2,000 and 10 of 2,000: a chance carries the estimated mark, and says so to a screen reader
         self.assertEqual([td.text() for td in cells], ["Yes", "estimated, <1%", "estimated, 1%"])
         self.assertEqual([len(td.find("i", cls="g-prior")) for td in cells], [0, 1, 1])
@@ -1059,14 +1044,13 @@ class SiteTest(unittest.TestCase):
                 self.assertNotRegex(x, r"^(0|100)%", r.key)
 
     def test_what_would_settle_it(self):
-        # an observation that names its gate: a label and a value each, no sentence
-        a = self.entry("s0000001").find("section", id="settle")[0]
-        kv = a.find("dl")[0]
-        pairs = dict(zip([dt.text() for dt in kv.find("dt")], [dd.text() for dd in kv.find("dd")]))
-        self.assertEqual(pairs["Observation"], observation("size"))
-        self.assertEqual(pairs["Decides"], "Diameter ≤ 10 m, for asteroid capture")     # its chance is under Missions, once
-        self.assertEqual(pairs["Telescope"], "2 m telescope, or radar at the close pass")
-        self.assertNotIn("2027-02-10", a.text())                 # when it can be observed is the tracking row's to say
+        # the observation that names its criterion: the summary's last line, its name and what it decides; no section
+        # repeats it
+        name, detail = self.next_observation("s0000001")
+        self.assertEqual(name, t.std(observation("size")))
+        self.assertTrue(detail.text().startswith("decides diameter ≤ 10 m, asteroid capture; 2 m telescope, or radar at the "
+                                                 "close pass"), detail.text())
+        self.assertEqual(self.entry("s0000001").find("section", id="settle"), [])
         # nothing ranked: the summary gives the reason in a few words, and no section repeats it
         said = lambda key: self.next_observation(key)[1].text()
         for key, why in (("s0000005", "viability rests on measurements for every mission type"), ("s0000006", "orbit not good enough to find it again"),
@@ -1077,28 +1061,27 @@ class SiteTest(unittest.TestCase):
         both["missions"]["surface"]["status"] = "fail"
         self.assertEqual(t.nothing_ranked(both), "viability rests on measurements for every mission type")
         gone = dict(dataclasses.asdict(sample.RECORDS[5]), gone={"date": "2099-02-15", "text": "It hit.", "evidence": "x"})
-        self.assertEqual(t.nothing_ranked(gone), "it no longer exists")
+        self.assertEqual(t.nothing_ranked(gone), "impacted Earth")
         # and nothing on its entry treats it as still there: no turning rock, no estimate of what is in it
         was = dataclasses.asdict(next(r for r in sample.RECORDS if t.period_of(dataclasses.asdict(r), srcs())[0]))
         self.assertIn('class="turn"', t.rock(was, srcs()))
-        self.assertNotIn("No estimate", t.value(was))
+        self.assertNotIn("Not estimated", t.value(was))
         was["gone"] = gone["gone"]
         self.assertNotIn('class="turn"', t.rock(was, srcs()))
-        self.assertIn("not turning: it no longer exists", t.rock(was, srcs()))
-        self.assertEqual(t.value(was), '<p class="none">No estimate: it no longer exists</p>')
+        self.assertIn("not turning: impacted Earth", t.rock(was, srcs()))
+        self.assertEqual(t.value(was), '<p class="none">Not estimated: impacted Earth</p>')
         # its missions fail on one plain condition, and the reason is said once, in the summary's Gone row
         was["missions"] = {mid: {"status": "fail", "p": 0.0, "gates": [{"id": "findable", "label": "Orbit condition code ≤ 5",
                                                                          "status": "fail", "p": None, "basis": "measured",
                                                                          "text": "It hit."}]} for mid in ("surface", "capture")}
         block = parse(t.missions(was)).root
-        self.assertEqual([th.text() for th in block.find("th") if th.attrs.get("scope") == "row"], ["Still exists"] * 2)
+        self.assertEqual([th.text() for th in block.find("th") if th.attrs.get("scope") == "row"], ["Exists"] * 2)
         self.assertNotIn("It hit.", block.text())
 
     def test_an_observation_names_no_source_it_did_not_read(self):
         rec = dataclasses.asdict(sample.RECORDS[0])
         rec["observe"]["unchecked"] = ["ssodnet"]
-        block = parse(t.observe(rec, {"size": "Size or reflectivity measurement"}, srcs())).root
-        self.assertNotIn("Not checked", [dt.text() for dt in block.find("dt")])
+        self.assertNotIn("not checked", parse(t.entry(rec, srcs())).root.text().lower())
         page = parse(gen.observe_page([rec], srcs(), sample.ASSETS, sample.DATA_DATE, sample.METHOD,
                                       {"size": "Size or reflectivity measurement"})).root
         self.assertEqual(page.find("td", cls="chk"), [])
@@ -1147,7 +1130,7 @@ class SiteTest(unittest.TestCase):
         self.assertTrue(" ".join(lead.text(gap=" ").split()).startswith("4 asteroids"), lead.text(gap=" "))
         self.assertTrue(all(a.attrs["href"].startswith("#g-") for a in lead.find("a")))
         self.assertEqual(root.find("dl", cls="lmeta"), [])
-        self.assertIn("Estimated from brightness (90% range)", root.find("p", cls="okey")[0].text())
+        self.assertIn("Estimated from H (90% interval)", root.find("p", cls="okey")[0].text())
         # the order is the Rank header's hover note, not a sentence on the page
         self.assertTrue(root.find("thead")[0].find("dfn")[0].attrs.get("title", "").startswith("The groups in order"))
         # a window kind heads its rows, with its count
@@ -1182,7 +1165,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(by["2099 KY26"], "Measured, 8")
         self.assertEqual(by["2099 NJ"], "Measured, ≤ 200")                      # a bound is measured
         self.assertEqual(by["2099 OB5"], "Estimated, 3.1–13")                   # our own range: as on the entry
-        self.assertEqual(by["2099 CW266"], "none: no brightness on file")
+        self.assertEqual(by["2099 CW266"], "none: no absolute magnitude listed")
         for r in sample.RECORDS:
             own = t.size_of(dataclasses.asdict(r), srcs())
             if own and own["state"] != "prior":
@@ -1236,8 +1219,7 @@ class SiteTest(unittest.TestCase):
         # each plain word the site uses is mapped to its standard term, once
         (terms,) = [tb for tb in states.find("table") if "On the site" in tb.text()]
         said = {tr.find("th")[0].text(): tr.find("td")[0].text() for tr in terms.find("tbody")[0].find("tr")}
-        self.assertEqual(said["Reflectivity"], "Geometric albedo, pV")
-        self.assertEqual(said["Spin period"], "Rotation period")
+        self.assertEqual(said["Bound"], "Upper or lower limit")
         self.assertEqual(text.count("Delta-v (Δv)"), 1)
         # a reference page: no sentence in the serif, no paragraph of notes, no plain word where a standard one exists
         self.assertEqual(main.find("p", cls="note") + main.find("ul", cls="stm") + main.find("dl"), [])
@@ -1252,17 +1234,17 @@ class SiteTest(unittest.TestCase):
         m = method.load()
         root = self.trees["method.html"].root
         (main,) = root.find("main")
-        text = main.text(gap=" ")
+        text = re.sub(r"\s+", " ", main.text(gap=" "))
         for mid in m.missions["order"]:
             for g in m.missions[mid]["gates"]:
                 (row,) = main.find("tr", id=f"g-{mid}-{g['id']}")
                 said = row.text(gap=" ")
-                self.assertIn(gen._std(t.condition(g["label"])), said)
+                self.assertIn(t.condition(g["label"]), row.text())
                 # the maintainer's provenance stays in the method file: a page cites only public sources
                 self.assertNotIn(gen._public(g["source"]), said)
                 self.assertIn(gen.PROVENANCE.get(g["kind"], g["kind"]), said)    # "Derived", never "measured"
                 for alt in g.get("alternatives", []):
-                    self.assertIn(gen._std(gen._public(alt["what"])), row.text())   # what only points into the project is left out
+                    self.assertIn(t.std(gen._public(alt["what"])), row.text())   # what only points into the project is left out
         # no path into the project, no file name, kg/m³ written out
         for word in ("docs/", "data/", "tools/", "AGENTS.md", ".toml", ".py", "kg/m3", "build/"):
             self.assertNotIn(word, text, word)
@@ -1356,12 +1338,13 @@ class StyleTest(unittest.TestCase):
         self.assertIn("[hidden] { display: none !important; }", CSS)
 
     def test_five_type_roles(self):
-        """docs/design.md section 5: title, heading, body, label, small, and the body role in the serif for prose.
-        Every font declaration names one; nothing sets a size of its own."""
+        """docs/design.md section 5: title, heading, body, label and small, one face. No serif: since 2026-12-01 no page
+        sets a sentence apart in another face. Every font declaration names one; nothing sets a size of its own."""
         steps = dict(re.findall(r"--(t-[a-z]+): ([^;]+);", CSS))
         self.assertEqual(steps, {"t-title": "32px/36px var(--sans)", "t-heading": "20px/28px var(--sans)",
                                  "t-body": "16px/24px var(--sans)", "t-label": "14px/20px var(--sans)",
-                                 "t-small": "12px/16px var(--sans)", "t-prose": "16px/24px var(--serif)"})
+                                 "t-small": "12px/16px var(--sans)"})
+        self.assertNotIn("serif)", CSS.replace("sans-serif", ""))
         fonts = re.findall(r"(?<![-\w])font:\s*([^;}]+)", CSS)
         self.assertGreater(len(fonts), 20)
         self.assertEqual({f.strip() for f in fonts if not re.fullmatch(r"var\(--t-[a-z]+\)", f.strip())}, {"inherit"})
@@ -1430,7 +1413,7 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(t.scale_for("spin", "period", "h", 10.0), (1.0, "h"))
         self.assertEqual(t.scale_for("tracking", "observed over", "d", 0.01), (1.0, "d"))
         self.assertEqual(t.scale_for("size", "diameter", "m", 1600), (0.001, "km"))
-        self.assertEqual(t.scale_for("surface", "albedo", "", 0.11), (100.0, "%"))
+        self.assertEqual(t.scale_for("surface", "albedo", "", 0.11), (1.0, ""))     # geometric albedo is a ratio
         self.assertEqual(t.span(-1.9e-13, -0.94e-13, "au/d²"), "−1.9 × 10⁻¹³ to −9.4 × 10⁻¹⁴\u00a0au/d²")
         self.assertEqual(t.usd(1.4e7), "$14\u00a0million")
         self.assertEqual(t._seconds(36000), "36000s")
@@ -1493,8 +1476,8 @@ class MissionNames(unittest.TestCase):
         self.assertEqual(t.viability({"status": "untested", "p": 0.9999})[1], "&gt;99%")
         gates = [{"label": "Orbit code ≤ 5", "status": "pass"}, {"label": "Diameter ≥ 30 m", "status": "untested"},
                  {"label": "Spin period ≥ 2.2 h", "status": "fail"}]
-        self.assertEqual(t.needs({"gates": gates}, "fail"), "needs spin period ≥ 2.2 h")
-        self.assertEqual(t.needs({"gates": gates}, "untested"), "needs diameter ≥ 30 m")
+        self.assertEqual(t.needs({"gates": gates}, "fail"), "fails rotation period ≥ 2.2 h")
+        self.assertEqual(t.needs({"gates": gates}, "untested"), "undecided: diameter ≥ 30 m")
         self.assertEqual(t.needs({"gates": gates}, "pass"), "")
 
 

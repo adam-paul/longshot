@@ -68,7 +68,7 @@ def period_words(hours: float) -> str:
     return f"{figures(hours * 3600.0, 3)} s"
 
 
-NO_CHANCE = "JPL lists no brightness for it, so we cannot give a chance."
+NO_CHANCE = "No absolute magnitude listed by JPL: no probability."
 
 
 # --------------------------------------------------------------------------

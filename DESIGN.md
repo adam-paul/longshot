@@ -46,7 +46,7 @@ Proposed:
   - spin: rotation period, with its quality grade
   - surface: class and reflectivity
   - sunlight push: drift and radiation pressure, the two effects of sunlight on the orbit
-- **Four states per row**: a measurement with its source; a limit; a guess from the population, labelled "not measured"; or "not checked", when a source was down, does not know the object, or was never queried. "Not checked" never displays as "not measured".
+- **Four states per row**: a measurement with its source; a limit; a guess from the population, labelled "not measured"; or "not checked", when a source was down, does not know the object, or was never queried. "Not checked" never displays as "not measured". *(Superseded on 2026-11-29: no "not checked" on the site, below.)*
 - **A difficulty ladder** on each entry: can it be found again; can it be reached, and when; is it big and slow enough to work on; is there anything in it; could today's technology bring any of it back.
 - **A price tag with error bars** (section 7).
 - **Elimination by mission type**, in three states: known pass, known fail, untested with a probability. Thresholds are fixed presets.
@@ -70,12 +70,12 @@ On ice:
 From that:
 
 - White on black.
-- B612 Regular for labels and numbers; the system serif for sentences.
+- B612 Regular for labels and numbers; the system serif for sentences. *(Superseded on 2026-12-01: B612 for everything, below.)*
 
 Also:
 
 - The game's manner, not its assets: white vector lines on black and irregular outlined rocks. No copied shapes, ship, lettering or name.
-- Line style carries the state, never hue. On entry rows, nothing is drawn for not checked; in the field and beside every state word, not checked is a dashed ring, so every asteroid can be found (`docs/design.md` section 3).
+- Line style carries the state, never hue. On entry rows, nothing is drawn for not checked; in the field and beside every state word, not checked is a dashed ring, so every asteroid can be found (`docs/design.md` section 3). *(Not checked superseded on 2026-11-29, below.)*
 - No accent colour.
 
 Reference, not a target (he said "a bit" and "better designed"). The claudestronomy home page, read from its stylesheet on 2026-11-21: black ground, white text, Times New Roman at 18 px in one 600 px column; Courier New for the navigation (letter-spaced) and for labels and table headings (uppercase, letter-spaced); grey `#a8a8a8` secondary text; `#3a3a3a` hairlines; a star field of monospace characters that twinkle. It carries a grey tagline under its title, which section 5 would rule out.
@@ -89,7 +89,7 @@ Reference, not a target (he said "a bit" and "better designed"). The claudestron
 > keep the glow
 
 - **The instrument design**: the field as a framed figure with labelled axes and a legend, one control strip above it, a readout beside it, every value a label with an aligned number. Specified in `docs/design.md`.
-- **Type**: B612 Regular, one self-hosted file (12,620 bytes, SIL OFL, licence beside it), for labels and numbers, with a system-font fallback; the system serif for the site's sentences. One weight.
+- **Type**: B612 Regular, one self-hosted file (12,620 bytes, SIL OFL, licence beside it), for labels and numbers, with a system-font fallback; the system serif for the site's sentences. One weight. *(The serif superseded on 2026-12-01, below.)*
 - **The glow**: a faint glow on measured outlines only, drawn in the field's shader in the same draw, no blur pass.
 - **Navigation**: Field, Observe next, Method (Record taken off on 2026-11-29, below). The two missions are a filter on the field (chart and table alike), not pages or links.
 
@@ -125,6 +125,21 @@ So a mission name appears once, as the filter, and an asteroid's own mission sta
 
 - The legend is a key of three lines: the total; **Diameter**: Measured, Estimated from brightness, No brightness (not drawn); **Mission viability**: Viable, Estimated, Not viable.
 - A viable asteroid is **filled** in the chart, with the same filled rock beside Viable. Fill means viable and nothing else; the heavier line is gone.
+
+**Decided on 2026-12-01: the asteroid's page in the field's standard terms, one face** (entry review).
+
+> They're not as bad, but I believe they could also use a similar clean-up to the methods page, using the same criteria and understanding things from the same perspective as I outlined for that.
+
+> I think the asteroid's full data page could probably use the proper terminology, not necessarily the simplified
+
+Agreed ("yes to all four"):
+
+- **Type.** B612 everywhere, sentences included. With Method already so, no page uses the serif; its tokens are gone.
+- **Terms.** The entry, its summary (and so the Field's readout) and Observe next use the standard terms: rotation period, taxonomic class (S-complex, …), geometric albedo (as p<sub>V</sub>, a ratio), non-gravitational parameters (A1 radial, A2 transverse, A3 normal; Yarkovsky drift, da/dt), probability, 90% interval, LCDB quality code U, data arc, peak V magnitude. The Field's chart, legend and table keep their plain words until the science pass (Linear CAP-28).
+- **Resource estimate** (was "Metal and water"): per resource, the probability of none, then the 25th, 75th and 95th percentiles counting the asteroids with none, the iron-rich case and water's 90% interval. Still no median; scenario ranges kept. The method behind it (prices, the supply cap, nobody buying water) is on Method, once.
+- **Difficulty steps**: Recovery, Accessibility, Surface operations, Resources, Sample return, as one table of step and basis. The sample-return step compares this asteroid with what spacecraft have done, dated, opening with its fixed word (done, not yet attempted); the record of tonnes proposed is on Method only.
+- Cut: the duplicate Next observation section (the summary says it once, with the criterion it decides), each mission type's description (on Method), repeated source lines and the "we found" first person (a dated "as of 2026-11-21", or "known").
+- Science fixes, hand-entered with their verified passages (`registry/curated.toml`): 2008 TC3, 4.1 m and class F (Jenniskens et al. 2009); Kamoʻoalewa's class rests on Zhang et al. 2026 (Sqw, LL chondrite), not a 2017 conference abstract.
 
 **Decided on 2026-11-29: Method in the field's standard terms, as tables** (Method review).
 
@@ -225,7 +240,7 @@ Decided on 2026-11-24. Adam asked for "the most performant website possible give
 - **Entries.** One pre-rendered HTML page per asteroid. The app fetches the same page to fill its side panel.
 - **Client code.** Plain JavaScript modules and GLSL. No framework, no bundler, no three.js.
 - **State.** The URL, plus browser storage for small conveniences. No accounts.
-- **Type and style.** Hand-written CSS. B612 Regular for labels and numbers and the system serif for sentences (section 4).
+- **Type and style.** Hand-written CSS. B612 Regular for labels and numbers and the system serif for sentences (section 4). *(The serif superseded on 2026-12-01.)*
 - **Generator.** The Python pipeline writes every file. Standard library only.
 
 The pipeline's output is the only thing the app reads. The app does not recompute a probability.

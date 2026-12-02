@@ -43,7 +43,7 @@ source = "docs/research/verify-obs-window.md section 3, row Rotation lightcurve:
 
 [[observations]]
 id = "size"
-label = "Diameter or reflectivity measurement"
+label = "Diameter or geometric-albedo measurement"
 plain = "Diameter measurement"
 resolves = "size"
 gives = "the diameter, directly or from a reflectivity and H, which decides the diameter condition"

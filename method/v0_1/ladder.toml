@@ -199,7 +199,7 @@ recheck = "2027-11-21"
 [[fact]]
 id = "companies"
 kind = "commercial_record"
-statement = "We found no company that has reached an asteroid."
+statement = "As of 2026-11-21, no company is known to have reached an asteroid."
 detail = "AstroForge's Brokkr-1 (2023) never closed its command uplink and its refinery was 'NOT COMPLETED'. Its Odin (2025, built for about $3.5 million, launch and operations not included) went silent within days; the company's words on 6 March 2025 were 'The chance of talking with Odin is minimal'. Its DeepSpace-2 is a 'rendezvous and imaging mission', 'Launching Q1 2027'. Karman+ plans a mid-2028 launch to Apophis, 'a technology demonstration, not a mining mission'."
 as_of = "2026-11-21"
 source = "https://www.astroforge.com/updates-collection/odint-mission-debrief ; https://www.astroforge.com/deepspace-2 ; https://www.karmanplus.com/k-mission-1-99942-apophis/"
@@ -288,28 +288,28 @@ id = "findable"
 status = "measured"
 when = "the orbit gate passes"
 gate = "pass"
-text = "Its orbit condition code, {occ}, meets the condition ≤ 5."
+text = "Orbit condition code {occ}: meets the criterion ≤ 5."
 
 [[rung.found_again.state]]
 id = "not_findable"
 status = "measured"
 when = "the orbit gate fails"
 gate = "fail"
-text = "Its orbit condition code, {occ}, fails the condition ≤ 5."
+text = "Orbit condition code {occ}: fails the criterion ≤ 5."
 
 [[rung.found_again.state]]
 id = "no_orbit_code"
 status = "unknown"
 when = "no orbit code on file, or the orbit gate is untested"
 gate = "untested"
-text = "JPL lists no orbit condition code for it."
+text = "No orbit condition code listed by JPL."
 
 [[rung.found_again.state]]
 id = "gone"
 status = "measured"
 when = "ledger.toml lists the body as gone"
 gate = "gone"
-text = "{gone}"
+text = "Not applicable: impacted Earth."
 
 # The orbit code and JPL's own pointing test are two tests and do not pick the same objects: JPL flags some
 # windows of code 4 and 5 objects as survey-recovery-only, and lists pointable windows for some of code 6
@@ -326,13 +326,13 @@ text = ""
 id = "window_survey_only"
 when = "a window is listed and it is survey-recovery-only (observe.toml [window].survey_only)"
 window = "survey_only"
-text = "JPL finds its position too uncertain to point at."
+text = "Survey recovery only: JPL finds the position too uncertain to point at."
 
 [[rung.found_again.suffix]]
 id = "window_none"
 when = "no window is listed (observe.toml [window].none)"
 window = "none"
-text = "JPL lists no observing window through 2045."
+text = "No observing window listed through 2045."
 
 [rung.reached]
 question = "Can it be reached?"
@@ -343,18 +343,18 @@ left_out = "the launch date of that trip is not in JPL's bulk list, which gives 
 id = "round_trip"
 status = "measured"
 when = "a round trip is on file"
-text = "The cheapest round trip needs Δv {dv} km/s. JPL's list gives no launch date for it."
+text = "Minimum-Δv round trip: {dv} km/s. Launch date not in JPL's bulk list."
 
 [[rung.reached.state]]
 id = "no_round_trip"
 status = "unknown"
 when = "no round trip on file"
-text = "JPL lists no round trip for it."
+text = "No round trip listed by JPL."
 
 [[rung.reached.suffix]]
 id = "small_bodies_reached"
 when = "d_hi < thresholds.small_m, and the asteroid is not Kamoʻoalewa"
-text = "As of 2026-11-21, we found one spacecraft that has reached an asteroid under 100 m. Tianwen-2 reached Kamoʻoalewa (18 ± 2 m, measured by JWST) in July 2026."
+text = "As of 2026-11-21, one spacecraft has reached an asteroid under 100 m: Tianwen-2, at Kamoʻoalewa (18 ± 2 m), July 2026."
 facts = ["tianwen_2"]
 
 [rung.workable]
@@ -369,7 +369,7 @@ status = "measured"
 when = "a measured period of spin_limit.light_rock_limit_h or longer"
 row = "measured"
 period_h = [3.01, 1e9]
-text = "It turns more slowly than once in 3.0 h. Up to that spin, gravity holds loose material at the equator even for light rock (1,200 kg/m³)."
+text = "Rotation period over 3.0 h: longer than the critical period of a cohesionless body even at 1,200 kg/m³. Loose material is retained at the equator."
 
 [[rung.workable.state]]
 id = "near_limit"
@@ -377,7 +377,7 @@ status = "measured"
 when = "a measured period from spin_limit.dense_rock_limit_h up to spin_limit.light_rock_limit_h"
 row = "measured"
 period_h = [1.82, 3.01]
-text = "It turns once in 1.8–3.0 h. In that range, loose material stays at the equator if the rock is dense (3,300 kg/m³) and leaves it if the rock is light (1,200 kg/m³)."
+text = "Rotation period 1.8–3.0 h: between the critical periods of a cohesionless body at 3,300 and 1,200 kg/m³. Loose material is retained at the equator only at the higher density."
 
 [[rung.workable.state]]
 id = "fast"
@@ -385,28 +385,28 @@ status = "measured"
 when = "a measured period under spin_limit.dense_rock_limit_h"
 row = "measured"
 period_h = [0.0, 1.82]
-text = "At its equator, outward pull is {r_lo}–{r_hi} times gravity: the lower figure for dense rock (3,300 kg/m³), the higher for light rock (1,200 kg/m³). Only cohesion can hold loose material there."
+text = "Centrifugal acceleration at the equator: {r_lo}–{r_hi} times gravity (3,300 to 1,200 kg/m³). Loose material is retained only by cohesion."
 
 [[rung.workable.state]]
 id = "spin_not_measured"
 status = "prior"
 when = "the spin row is a prior"
 row = "prior"
-text = "Its spin is estimated. Of asteroids this bright, {n_fast} turn faster than once in 2.2 h."
+text = "Rotation period estimated: {n_fast} probability of a period under 2.2 h at this H."
 
 [[rung.workable.state]]
 id = "spin_limit_only"
 status = "prior"
 when = "the spin row is a limit"
 row = "limit"
-text = "A source gives only a bound on its spin. Of asteroids this bright, {n_fast} turn faster than once in 2.2 h."
+text = "Rotation period: a limit only. {n_fast} probability of a period under 2.2 h at this H."
 
 [[rung.workable.state]]
 id = "spin_not_checked"
 status = "prior"
 when = "the spin row is not checked. The spin row names the source; the rung says only that the spin is estimated"
 row = "unchecked"
-text = "Its spin is estimated. Of asteroids this bright, {n_fast} turn faster than once in 2.2 h."
+text = "Rotation period estimated: {n_fast} probability of a period under 2.2 h at this H."
 
 [[rung.workable.state]]
 id = "period_unreliable"
@@ -414,7 +414,7 @@ status = "prior"
 when = "the only period on file is graded under 2 (missions.toml [rules.period])"
 row = "measured"
 decides = false
-text = "Its only period is graded unreliable, so its spin is estimated. Of asteroids this bright, {n_fast} turn faster than once in 2.2 h."
+text = "Only rotation period on file has U under 2−; estimated instead. {n_fast} probability of a period under 2.2 h at this H."
 
 [[rung.workable.state]]
 id = "spin_conflict"
@@ -422,12 +422,12 @@ status = "prior"
 when = "periods in use fall on both sides of a spin gate (missions.toml [rules.conflict])"
 row = "measured"
 decides = false
-text = "Sources disagree on its period, so its spin is estimated. Of asteroids this bright, {n_fast} turn faster than once in 2.2 h."
+text = "Sources disagree on the rotation period; estimated instead. {n_fast} probability of a period under 2.2 h at this H."
 
 [[rung.workable.suffix]]
 id = "sources_disagree"
 when = "a period decides and the spin row carries a conflict"
-text = "Sources disagree on the period."
+text = "Sources disagree on the rotation period."
 
 [rung.anything_in_it]
 question = "Is there anything in it?"
@@ -439,7 +439,7 @@ id = "sampled"
 status = "measured"
 when = "the asteroid is the target of a sample_return fact"
 text = "{measured_in_sample}"
-text_no_analysis = "A spacecraft sampled it. We have no analysis of the sample on file."
+text_no_analysis = "Sampled by a spacecraft; no analysis of the sample on file."
 slots = "from the fact: measured_in_sample"
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
@@ -447,42 +447,42 @@ facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 id = "from_class"
 status = "prior"
 when = "the surface row is measured or a limit"
-text = "Estimated from its measured class or reflectivity, and its brightness."
+text = "Estimated from the measured taxonomic class or geometric albedo, and H."
 
 [[rung.anything_in_it.state]]
 id = "from_size"
 status = "prior"
 when = "the size row is measured or a limit and the surface row is a prior"
-text = "Estimated from its measured diameter. Its composition is estimated."
+text = "Estimated from the measured diameter; taxonomic class estimated."
 
 [[rung.anything_in_it.state]]
 id = "from_size_not_checked"
 status = "prior"
 when = "the size row is measured or a limit and the surface row is not checked. The surface row names the source"
-text = "Estimated from its measured diameter. Its composition is estimated."
+text = "Estimated from the measured diameter; taxonomic class estimated."
 
 [[rung.anything_in_it.state]]
 id = "from_brightness"
 status = "prior"
 when = "neither row is measured and the surface row is a prior"
-text = "Estimated from its brightness alone."
+text = "Estimated from H alone."
 
 [[rung.anything_in_it.state]]
 id = "from_brightness_not_checked"
 status = "prior"
 when = "neither row is measured and the surface row is not checked. The surface row names the source"
-text = "Estimated from its brightness alone."
+text = "Estimated from H alone."
 
 [[rung.anything_in_it.state]]
 id = "gone"
 status = "measured"
 when = "ledger.toml lists the body as gone"
-text = "It no longer exists."
+text = "Not applicable: impacted Earth."
 
 [rung.brought_back]
 question = "Could today's technology bring any of it back?"
 inputs = "summary.size_m (q05, q95: the draws, which follow a measured size and its stated error), the spin row, and the record above"
-text_rule = "one grams sentence: a special state if the asteroid is a fact's target, else the one state whose size and spin lists hold its classes. Then any suffix that applies, more_than_grams last"
+text_rule = "one sentence comparing the asteroid with those sampled or touched: a special state if the asteroid is a fact's target, else the one state whose size and spin lists hold its classes. Then any suffix that applies. The site-wide record (tonnes proposed, never built) is on Method, not on every entry"
 status_rule = "measured if the size row is measured and the spin class is not not_measured; otherwise prior"
 
 [rung.brought_back.words]
@@ -495,7 +495,7 @@ id = "sampled_here"
 word = "done"
 when = "the asteroid is the target of a sample_return fact"
 special = "sample_return_target"
-text = "Grams: done. {returned} returned from this asteroid ({mission}, {return_year}), for {cost} in the money of the day."
+text = "Done: {returned} returned ({mission}, {return_year}); mission cost {cost}, then-year."
 slots = "from the fact: returned, mission, return_year, cost"
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
@@ -504,7 +504,7 @@ id = "in_position_here"
 word = "not_yet_attempted"
 when = "the asteroid is the target of an in_position fact"
 special = "in_position_target"
-text = "Grams: not yet attempted. Tianwen-2 reached this asteroid in July 2026. It had reported no sampling attempt by 2026-11-21."
+text = "Not yet attempted: Tianwen-2 at this asteroid since July 2026; no sampling attempt reported by 2026-11-21."
 facts = ["tianwen_2"]
 
 [[rung.brought_back.state]]
@@ -513,7 +513,7 @@ word = "done"
 when = "size sampled, spin slow"
 size = ["sampled"]
 spin = ["slow"]
-text = "Grams: done three times, by space agencies, on asteroids of this diameter and spin. Each mission cost ¥20 billion to $1.2 billion in the money of the day."
+text = "Done, as of 2026-11-21: three space-agency missions sampled asteroids of this diameter and rotation period (330–900 m; 4.3–12.1 h)."
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
 [[rung.brought_back.state]]
@@ -522,7 +522,7 @@ word = "done"
 when = "size sampled, spin not measured"
 size = ["sampled"]
 spin = ["not_measured"]
-text = "Grams: done three times, by space agencies, on asteroids of this diameter that turn once in 4.3–12.1 h. Its own spin is estimated."
+text = "Done, as of 2026-11-21, at this diameter (330–900 m); rotation period estimated, against 4.3–12.1 h for those sampled."
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
 [[rung.brought_back.state]]
@@ -531,7 +531,7 @@ word = "not_yet_attempted"
 when = "size sampled, spin faster than any sampled"
 size = ["sampled"]
 spin = ["faster", "very_fast"]
-text = "Grams: not yet attempted on an asteroid that turns this fast. The three asteroids sampled turn once in 4.3–12.1 h."
+text = "Not yet attempted, as of 2026-11-21, at this rotation period: those sampled rotate in 4.3–12.1 h."
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
 [[rung.brought_back.state]]
@@ -540,7 +540,7 @@ word = "done"
 when = "the size range straddles the smallest sampled"
 size = ["may_be_sampled"]
 spin = ["slow", "faster", "very_fast", "not_measured"]
-text = "Grams: done three times, by space agencies, on asteroids 330–900 m across, and not yet attempted on a smaller one. Its diameter range spans 330 m."
+text = "Done, as of 2026-11-21, at 330–900 m only; the diameter range spans 330 m, the smallest sampled."
 facts = ["hayabusa", "hayabusa2", "osiris_rex"]
 
 [[rung.brought_back.state]]
@@ -549,7 +549,7 @@ word = "not_yet_attempted"
 when = "smaller than any sampled, not smaller than the smallest touched"
 size = ["below_sampled"]
 spin = ["slow", "faster", "very_fast", "not_measured"]
-text = "Grams: not yet attempted at this diameter. The three asteroids sampled are 330–900 m across. The smallest any spacecraft has touched is 160 m, struck by DART at about 6 km/s in 2022."
+text = "Not yet attempted, as of 2026-11-21, at this diameter: smallest sampled 330 m; smallest touched 160 m (Dimorphos, DART impact, 2022)."
 facts = ["hayabusa", "hayabusa2", "osiris_rex", "dart"]
 
 [[rung.brought_back.state]]
@@ -558,7 +558,7 @@ word = "not_yet_attempted"
 when = "smaller than any touched, turning in under ten minutes"
 size = ["untouched"]
 spin = ["very_fast"]
-text = "Grams: not yet attempted. As of 2026-11-21, we found no spacecraft that has approached an asteroid turning this fast. The fastest reached, Kamoʻoalewa, turns once in 27.9 min."
+text = "Not yet attempted, as of 2026-11-21: rotation period under 10 min; the fastest rotator a spacecraft has reached is Kamoʻoalewa (27.9 min)."
 facts = ["tianwen_2"]
 
 [[rung.brought_back.state]]
@@ -567,7 +567,7 @@ word = "not_yet_attempted"
 when = "smaller than any touched, otherwise"
 size = ["untouched"]
 spin = ["slow", "faster", "not_measured"]
-text = "Grams: not yet attempted. As of 2026-11-21, we found no spacecraft that has touched an asteroid this small."
+text = "Not yet attempted, as of 2026-11-21: smaller than the smallest asteroid a spacecraft has touched (Dimorphos, 160 m)."
 facts = ["tianwen_2", "dart"]
 
 [[rung.brought_back.state]]
@@ -575,61 +575,13 @@ id = "gone"
 word = "done"
 when = "ledger.toml lists the body as gone"
 special = "gone"
-text = "It no longer exists."
+text = "Not applicable: impacted Earth."
 
 [[rung.brought_back.suffix]]
 id = "spin_decides"
 when = "the state is one of these and the spin class is not_measured"
 after = ["untouched_size", "below_sampled_size", "may_be_sampled_size"]
 spin = ["not_measured"]
-text = "Whether it could be sampled also depends on its spin, which is estimated."
+text = "Rotation period estimated."
 # When the sources disagree across a spin gate (missions.toml [rules.conflict]).
-text_conflict = "Whether it could be sampled also depends on its spin, and sources disagree on it."
-
-[[rung.brought_back.suffix]]
-id = "more_than_grams"
-word = "proposed"
-when = "always, last"
-text = "Kilograms or tonnes: proposed since the 1990s, first costed in 2012, and never built. That study priced about 500 t to lunar orbit at $2.6 billion, in 2012 dollars."
-facts = ["sonter_1998", "keck_2012", "arm"]
-
-# ---------------------------------------------------------------------------
-# For method.html: the record in full. Sentences in order.
-# ---------------------------------------------------------------------------
-
-[[sitewide]]
-text = "As of 2026-11-21, three spacecraft have brought asteroid material to Earth: 121.6 g from Bennu, 5.4 g from Ryugu and under 1 mg from Itokawa."
-facts = ["osiris_rex", "hayabusa2", "hayabusa"]
-
-[[sitewide]]
-text = "The three missions cost about $1.0–1.2 billion, ¥29 billion and ¥20 billion, in the money of the day. Each took six to seven years from launch."
-facts = ["osiris_rex", "hayabusa2", "hayabusa"]
-
-[[sitewide]]
-text = "Counting the whole mission, the largest sample cost about ten million dollars a gram. That mission was built for science, not for mass."
-facts = ["osiris_rex"]
-
-[[sitewide]]
-text = "Had that sample been pure platinum, it would have sold for under $5,000 at any yearly average price of 2021–2025."
-facts = ["osiris_rex"]
-basis = "121.6 g at $961 to $1,200 a troy ounce: $3,756 to $4,691. tools/value_inputs.py section 6"
-
-[[sitewide]]
-text = "All three asteroids are 300–900 m across and turn once in 4–12 h."
-facts = ["osiris_rex", "hayabusa2", "hayabusa"]
-
-[[sitewide]]
-text = "We found no spacecraft that has touched an asteroid under 160 m. Tianwen-2 reached Kamoʻoalewa (18 ± 2 m) in July 2026 and has reported no sampling attempt."
-facts = ["dart", "tianwen_2"]
-
-[[sitewide]]
-text = "We found no company that has reached an asteroid."
-facts = ["companies"]
-
-[[sitewide]]
-text = "Returning tonnes has been proposed since the 1990s. A 2012 study costed about 500 t to lunar orbit at $2.6 billion, in 2012 dollars. It was never started. NASA's Asteroid Redirect Mission was to bring a boulder of up to 13.5 t to lunar orbit. NASA capped its cost at $1.4 billion in 2016, without launch or operations, and cancelled it in 2017."
-facts = ["sonter_1998", "keck_2012", "arm"]
-
-[[sitewide]]
-text = "One tonne is 8,000 times the largest sample. The two costed designs are 110,000 and 4 million times it."
-facts = ["gap"]
+text_conflict = "Sources disagree on the rotation period."

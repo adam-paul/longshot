@@ -726,7 +726,6 @@ def check_no_central(c, m):
     printed += [v for st in val["statement"] for k, v in st.items() if k.startswith("template") or k in ("caveat", "size_clause")]
     printed += [st["template"] for st in val["method_statement"]]
     L = m["ladder"]
-    printed += [s["text"] for s in L["sitewide"]]
     for rung in L["rung"].values():
         for key in ("state", "suffix", "size"):
             printed += [s["text"] for s in rung.get(key, [])]
@@ -771,21 +770,23 @@ def check_ladder(c, m):
     c.ok((words["done"], words["not_yet_attempted"], words["proposed"]) == ("done three times, by space agencies", "not yet attempted", "proposed"),
          "the last rung's three fixed phrases")
     # Every string in the five files, cut into sentences. A sentence that denies something of every spacecraft,
-    # company or buyer must say "we found" (verify-capability.md section 4, objection 14).
+    # company or buyer must be hedged: "we found", or, on the record and reference layers, "known"
+    # (verify-capability.md section 4, objection 14; DESIGN.md, decision of 2026-12-01).
     sentences = []
     for name in ("ladder", "value", "missions", "observe", "priors"):
         for path, v in walk(m[name]):
             if isinstance(v, str) and not re.search(r"(^|\.)(basis|wording|corrected|note|[a-z_]*_note|source|[a-z_]*_source|caveat_source)(\[|$)", path):
                 sentences += [(name, x.strip()) for x in re.split(r"(?<=[.;:])\s+", v)]
     pattern = re.compile(r"\b(No|Nothing|Nobody|None|No one)\b[^.;:]*\b(spacecraft|company|ever|buys|has (touched|reached|enclosed|approached))\b")
-    neg = [f"{name}: {t}" for name, t in sentences if pattern.search(t) and "we found" not in t.lower()]
-    c.ok(not neg, "every sentence that denies something of every spacecraft, company or buyer says 'we found'" + (f": {neg[:2]}" if neg else ""))
-    # On an entry each such sentence stands alone, so it carries its own date. The site-wide list is dated by its first line.
+    hedged = lambda t: "we found" in t.lower() or " known " in t
+    neg = [f"{name}: {t}" for name, t in sentences if pattern.search(t) and not hedged(t)]
+    c.ok(not neg, "every sentence that denies something of every spacecraft, company or buyer is hedged" + (f": {neg[:2]}" if neg else ""))
+    # On an entry each such sentence stands alone, so it carries its own date.
     entry = [x["text"] for r in L["rung"].values() for k in ("state", "suffix") for x in r.get(k, [])]
     entry += [v for st in m["value"]["statement"] for k, v in st.items() if k.startswith("template")]
-    undated = [t for t in entry if "we found" in t.lower() and not re.search(r"\b2026\b", t)]
-    c.ok(not undated, "a 'we found' sentence printed on an entry carries its date" + (f" (without one: {undated[:2]})" if undated else ""))
-    c.ok(L["sitewide"][0]["text"].startswith("As of " + L["meta"]["as_of_words"]), "the site-wide record opens with its date")
+    entry += [f["statement"] for f in L["fact"] if f.get("statement")]
+    undated = [t for t in entry if hedged(t) and not re.search(r"\b2026\b", t)]
+    c.ok(not undated, "a hedged sentence carries its date" + (f" (without one: {undated[:2]})" if undated else ""))
 
 
 # ---------------------------------------------------------------------------------------------------------

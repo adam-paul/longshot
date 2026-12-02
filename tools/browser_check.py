@@ -523,13 +523,13 @@ def run(args):
     # ---- the tip says what the field file may say, in the surface's words
     tips = report["tips"] = {k: browser.js(TIP % i) for k, i in kinds.items() if i >= 0 and k in ("measured", "held", "prior", "unchecked")}
     if "held" in tips:
-        # a measurement is its value alone, never a 90% range beside the measured word (its ±1σ is on the entry)
+        # a measurement is its value alone, never a 90% interval beside the measured word (its ±1σ is on the entry)
         checks["a measured size is printed as its value, with no range"] = (
-            bool(re.search(r"Diameter [\d.,]+ m measured", tips["held"])) and "90% range" not in tips["held"])
+            bool(re.search(r"Diameter [\d.,]+ m measured", tips["held"])) and "90% interval" not in tips["held"])
     for kind in ("prior", "unchecked"):
         if kind in tips:
             checks[f"the tip calls an estimate ({kind}) estimated, never measured"] = (
-                bool(re.search(r"Diameter [\d.,]+–[\d.,]+ m 90% range, estimated", tips[kind])) and "measured" not in tips[kind])
+                bool(re.search(r"Diameter [\d.,]+–[\d.,]+ m 90% interval, estimated", tips[kind])) and "measured" not in tips[kind])
     i0 = kinds["prior"] if kinds["prior"] >= 0 else 0
     x, y = (round(v) for v in browser.js(ROCK % i0))
     browser.mouse("mouseMoved", x, y)

@@ -597,8 +597,8 @@ class Missions(unittest.TestCase):
         central = M.priors["spin"]["bands"]["20_22"]["under_2_2h"]["central"]
         self.assertAlmostEqual(g["p"], 1.0 - central, places=6)           # the prior for its brightness, not 100%
         self.assertNotIn(conflict, r.ladder[2]["text"])                   # the spin row names both periods, once
-        self.assertIn("Sources disagree on its period", r.ladder[2]["text"])
-        self.assertIn("sources disagree on it", r.ladder[4]["text"])
+        self.assertIn("Sources disagree on the rotation period", r.ladder[2]["text"])
+        self.assertIn("Sources disagree on the rotation period", r.ladder[4]["text"])
         self.assertNotIn("not measured", r.ladder[4]["text"])
         # a disagreement on one side of the line still decides: 1998 KY26, 5.35 against 10.7 minutes
         r = make("ky", h=25.6, occ=0, spin=[period(0.089193, "ssodnet", None), period(0.089193, "jpl-sbdb", None),
@@ -609,7 +609,7 @@ class Missions(unittest.TestCase):
         self.assertEqual(r.missions["surface"]["gates"][2]["status"], "fail")
         self.assertEqual(r.summary["p_under_10min"], 1.0)                 # the newer period: once in 5.35 minutes
         self.assertIn("400–1,100 times gravity", r.ladder[2]["text"])
-        self.assertIn("Sources disagree on the period.", r.ladder[2]["text"])
+        self.assertIn("Sources disagree on the rotation period.", r.ladder[2]["text"])
         # a stated range that crosses the line counts as being on both sides: 2013 YS2
         r = make("ys", h=21.0, spin=[period(3.95, "pravec", "2"), period(2.4, "ssodnet", None, 1.9, 2.9)])
         r.rows["spin"].conflicts = ["x against y."]
@@ -625,8 +625,8 @@ class Missions(unittest.TestCase):
             self.assertEqual([(g["status"], g["text"]) for g in mi["gates"]], [("fail", r.gone["text"])])
         self.assertIsNone(r.observe)
         self.assertEqual(r.value, {})
-        self.assertEqual(r.ladder[0]["text"], r.gone["text"])
-        self.assertEqual({x["text"] for x in r.ladder[1:]}, {"It no longer exists."})
+        # the summary says once that it hit Earth; each step says only that it does not apply
+        self.assertEqual({x["text"] for x in r.ladder}, {"Not applicable: impacted Earth."})
         self.assertEqual(observe.ranked([r]), [])
 
     def test_untested_counts_the_joint_draws_and_does_not_multiply(self):
@@ -677,14 +677,14 @@ class Missions(unittest.TestCase):
     def test_the_last_rung_calls_an_unchecked_spin_estimated(self):
         # small, so the answer "depends on" the spin; big with a measured size, so it is set beside the sampled three
         small = run(make(h=25.0, unchecked={"spin": ["ssodnet"]})).ladder[4]["text"]
-        self.assertIn("Whether it could be sampled also depends on its spin, which is estimated.", small)
+        self.assertIn("Rotation period estimated.", small)
         big = run(make(h=19.5, size=[diameter(500.0, 450.0, 550.0)], unchecked={"spin": ["ssodnet"]})).ladder[4]["text"]
-        self.assertIn("turn once in 4.3–12.1 h. Its own spin is estimated.", big)
+        self.assertIn("rotation period estimated, against 4.3–12.1 h for those sampled", big)
         for text in (small, big):
             self.assertNotIn("not measured", text)
             self.assertNotIn("SsODNet", text)                             # the spin row names it, once
         # with every source checked the same rungs say the same: an estimate either way
-        self.assertIn("Whether it could be sampled also depends on its spin, which is estimated.", run(make(h=25.0)).ladder[4]["text"])
+        self.assertIn("Rotation period estimated.", run(make(h=25.0)).ladder[4]["text"])
 
     def test_no_h_gives_untested_with_no_probability(self):
         r = run(make(h=None, occ=2))
@@ -849,15 +849,6 @@ class Ladder(unittest.TestCase):
     def check_shape(self, r):
         self.assertEqual(tuple(x["rung"] for x in r.ladder), LADDER)
         for rung in r.ladder:
-            if rung["rung"] == "brought_back" and "parts" in rung:
-                # the two amounts the entry tabulates: their texts, label first, are the rung's text
-                parts = rung["parts"]
-                self.assertEqual([p["id"] for p in parts], ["grams", "more_than_grams"])
-                self.assertEqual(" ".join(f"{p['label']}: {p['text']}" if p["label"] else p["text"] for p in parts),
-                                 rung["text"])
-                self.assertEqual(parts[1]["word"], "proposed")
-                self.assertIn(parts[0]["word"], (None, *M.ladder["rung"]["brought_back"]["words"]))
-                rung = {k: v for k, v in rung.items() if k != "parts"}
             self.assertEqual(set(rung), {"rung", "status", "text"})
             self.assertIn(rung["status"], M.ladder["meta"]["statuses"])
             self.assertTrue(rung["text"])
@@ -870,18 +861,17 @@ class Ladder(unittest.TestCase):
         self.check_shape(r)
         found, reached, workable, anything, back = r.ladder
         self.assertEqual(found["status"], "measured")
-        self.assertEqual(found["text"], "Its orbit condition code, 0, meets the condition ≤ 5. "
-                                        "JPL lists no observing window through 2045.")
-        self.assertTrue(reached["text"].startswith("The cheapest round trip needs Δv 3.517 km/s. "
-                                                   "JPL's list gives no launch date for it."))
-        self.assertIn("Tianwen-2 reached Kamoʻoalewa (18 ± 2 m, measured by JWST)", reached["text"])   # all of it is under 100 m
+        self.assertEqual(found["text"], "Orbit condition code 0: meets the criterion ≤ 5. "
+                                        "No observing window listed through 2045.")
+        self.assertTrue(reached["text"].startswith("Minimum-Δv round trip: 3.517 km/s. Launch date not in JPL's bulk list."))
+        self.assertIn("Tianwen-2, at Kamoʻoalewa (18 ± 2 m)", reached["text"])   # all of it is under 100 m
         self.assertEqual(workable["status"], "prior")
-        self.assertEqual(workable["text"], "Its spin is estimated. Of asteroids this bright, 94% turn faster than once in 2.2 h.")
-        self.assertEqual((anything["status"], anything["text"]), ("prior", "Estimated from its brightness alone."))
+        self.assertEqual(workable["text"], "Rotation period estimated: 94% probability of a period under 2.2 h at this H.")
+        self.assertEqual((anything["status"], anything["text"]), ("prior", "Estimated from H alone."))
         self.assertEqual(back["status"], "prior")
-        self.assertIn("Grams: not yet attempted.", back["text"])
-        self.assertIn("Whether it could be sampled also depends on its spin, which is estimated.", back["text"])
-        self.assertIn("never built.", back["text"])
+        self.assertTrue(back["text"].startswith("Not yet attempted, as of 2026-11-21"))
+        self.assertIn("Rotation period estimated.", back["text"])
+        self.assertNotIn("never built", back["text"])          # the tonnes record is Method's, once
 
     def test_a_rung_does_not_repeat_what_a_row_or_the_price_tag_says(self):
         """DESIGN.md section 5, and the review's count of sentences printed twice on every entry."""
@@ -906,11 +896,11 @@ class Ladder(unittest.TestCase):
         self.assertEqual({g["label"] for mi in MISSIONS for g in M.missions[mi]["gates"] if g["id"] == "findable"},
                          {"Orbit condition code ≤ 5"})
         pointable = run(make(window=("2026-11-27", "2027-03-20", 21.85, "pointable")))
-        self.assertEqual(pointable.ladder[0]["text"], "Its orbit condition code, 1, meets the condition ≤ 5.")
+        self.assertEqual(pointable.ladder[0]["text"], "Orbit condition code 1: meets the criterion ≤ 5.")
         self.assertEqual(pointable.missions["surface"]["gates"][0]["text"], "")
         survey = run(make(occ=5, window=("2030-05-01", "2030-05-09", 23.6, "survey-only")))
-        self.assertEqual(survey.ladder[0]["text"], "Its orbit condition code, 5, meets the condition ≤ 5. "
-                                                   "JPL finds its position too uncertain to point at.")
+        self.assertEqual(survey.ladder[0]["text"], "Orbit condition code 5: meets the criterion ≤ 5. "
+                                                   "Survey recovery only: JPL finds the position too uncertain to point at.")
         # said once, on the rung that asks whether it can be found again; the tracking row shows the window
         for mission in MISSIONS:
             g = survey.missions[mission]["gates"][0]
@@ -922,65 +912,64 @@ class Ladder(unittest.TestCase):
                 self.assertNotIn("can be found again", text)
 
     def test_orbit_code_states(self):
-        self.assertIn("Its orbit condition code, 8, fails the condition ≤ 5", run(make(occ=8)).ladder[0]["text"])
+        self.assertIn("Orbit condition code 8: fails the criterion ≤ 5", run(make(occ=8)).ladder[0]["text"])
         none = run(make(occ=None)).ladder[0]
         self.assertEqual(none["status"], "unknown")
-        self.assertEqual(none["text"], "JPL lists no orbit condition code for it.")
+        self.assertEqual(none["text"], "No orbit condition code listed by JPL.")
 
     def test_spin_sentences(self):
         def workable(**kw):
             return run(make(h=24.31, **kw)).ladder[2]["text"]
-        self.assertEqual(workable(spin=[period(12.132)]), "It turns more slowly than once in 3.0 h. Up to that spin, gravity "
-                         "holds loose material at the equator even for light rock (1,200 kg/m³).")
-        self.assertTrue(workable(spin=[period(2.3478)]).startswith("It turns once in 1.8–3.0 h."))
+        self.assertEqual(workable(spin=[period(12.132)]), "Rotation period over 3.0 h: longer than the critical period of "
+                         "a cohesionless body even at 1,200 kg/m³. Loose material is retained at the equator.")
+        self.assertTrue(workable(spin=[period(2.3478)]).startswith("Rotation period 1.8–3.0 h:"))
         # ladder.toml's own examples: 15 to 40 for 27.9 minutes, 5,000 to 14,000 for 92.5 seconds
-        self.assertIn("At its equator, outward pull is 15–40 times gravity",
-                      workable(spin=[period(27.9 / 60)]))
-        self.assertIn("At its equator, outward pull is 5,000–14,000 times", workable(spin=[period(92.5 / 3600)]))
-        # not checked and not measured read the same: an estimate. The spin row names the source, once
-        self.assertEqual(workable(unchecked={"spin": ["ssodnet"]}),
-                         "Its spin is estimated. Of asteroids this bright, 80% turn faster than once in 2.2 h.")
-        self.assertEqual(workable(), "Its spin is estimated. Of asteroids this bright, 80% turn faster than once in 2.2 h.")
+        self.assertIn("Centrifugal acceleration at the equator: 15–40 times gravity", workable(spin=[period(27.9 / 60)]))
+        self.assertIn("Centrifugal acceleration at the equator: 5,000–14,000 times", workable(spin=[period(92.5 / 3600)]))
+        # not checked and not measured read the same: an estimate
+        said = "Rotation period estimated: 80% probability of a period under 2.2 h at this H."
+        self.assertEqual(workable(unchecked={"spin": ["ssodnet"]}), said)
+        self.assertEqual(workable(), said)
         self.assertEqual(workable(spin=[period(10.0, "pravec", "1")], spin_state="prior"),
-                         "Its only period is graded unreliable, so its spin is estimated. Of asteroids this bright, "
-                         "80% turn faster than once in 2.2 h.")
+                         "Only rotation period on file has U under 2−; estimated instead. 80% probability of a period "
+                         "under 2.2 h at this H.")
         self.assertTrue(workable(spin=[period(1.5, "ssodnet", None, kind="lower")]).startswith(
-            "A source gives only a bound on its spin. Of asteroids this bright, "))
+            "Rotation period: a limit only. "))
 
     def test_status_follows_what_is_measured(self):
         r = run(make(h=20.0, occ=0, size=[diameter(340.0, 320.0, 360.0)], spin=[period(30.56)],
                      surface=[fact("class", "S", "ssodnet")]))
         self.check_shape(r)
         self.assertEqual(r.ladder[2]["status"], "measured")
-        self.assertEqual(r.ladder[3]["text"], "Estimated from its measured class or reflectivity, and its brightness.")
+        self.assertEqual(r.ladder[3]["text"], "Estimated from the measured taxonomic class or geometric albedo, and H.")
         self.assertEqual(r.ladder[4]["status"], "measured")
-        self.assertIn("Grams: done three times, by space agencies, on asteroids of this diameter and spin", r.ladder[4]["text"])
+        self.assertIn("Done, as of 2026-11-21: three space-agency missions sampled asteroids of this diameter and rotation "
+                      "period", r.ladder[4]["text"])
         self.assertNotIn("under 100 m", r.ladder[1]["text"])
         limit = run(make(h=24.0, size=[diameter(30.0, kind="upper")])).ladder[2]
         self.assertEqual(limit["status"], "prior")
         # a surface source not checked: the surface row names it; the rung says what the estimate rests on
         unchecked = run(make(h=24.0, unchecked={"surface": ["ssodnet", "spitzer"]})).ladder[3]["text"]
-        self.assertEqual(unchecked, "Estimated from its brightness alone.")
+        self.assertEqual(unchecked, "Estimated from H alone.")
         # a measured size with no class or reflectivity: the estimate rests on the size, not on brightness
         sized = run(make(h=24.0, size=[diameter(40.0, 30.0, 50.0)])).ladder[3]["text"]
-        self.assertEqual(sized, "Estimated from its measured diameter. Its composition is estimated.")
+        self.assertEqual(sized, "Estimated from the measured diameter; taxonomic class estimated.")
         sized = run(make(h=24.0, size=[diameter(40.0, 30.0, 50.0)], unchecked={"surface": ["ssodnet"]})).ladder[3]["text"]
-        self.assertEqual(sized, "Estimated from its measured diameter. Its composition is estimated.")
+        self.assertEqual(sized, "Estimated from the measured diameter; taxonomic class estimated.")
 
     def test_last_rung_by_size_and_spin(self):
         def back(**kw):
             return run(make(**kw)).ladder[4]["text"]
         big = [diameter(500.0, 480.0, 520.0)]
-        self.assertIn("on asteroids of this diameter that turn once in 4.3–12.1 h. Its own spin is estimated.",
-                      back(h=19.5, size=big))
-        self.assertIn("not yet attempted on an asteroid that turns this fast", back(h=19.5, size=big, spin=[period(3.0)]))
-        self.assertIn("on asteroids 330–900 m across, and not yet attempted on a smaller one. "
-                      "Its diameter range spans 330 m.", back(h=20.5, size=[diameter(300.0, 250.0, 350.0)]))
-        self.assertIn("Grams: not yet attempted at this diameter.", back(h=21.5, size=[diameter(200.0, 190.0, 210.0)]))
-        self.assertIn("no spacecraft that has approached an asteroid turning this fast",
-                      back(h=28.0, spin=[period(0.05)]))
+        self.assertIn("Done, as of 2026-11-21, at this diameter (330–900 m); rotation period estimated, against "
+                      "4.3–12.1 h for those sampled.", back(h=19.5, size=big))
+        self.assertIn("Not yet attempted, as of 2026-11-21, at this rotation period", back(h=19.5, size=big, spin=[period(3.0)]))
+        self.assertIn("Done, as of 2026-11-21, at 330–900 m only; the diameter range spans 330 m",
+                      back(h=20.5, size=[diameter(300.0, 250.0, 350.0)]))
+        self.assertIn("Not yet attempted, as of 2026-11-21, at this diameter", back(h=21.5, size=[diameter(200.0, 190.0, 210.0)]))
+        self.assertIn("the fastest rotator a spacecraft has reached is Kamoʻoalewa", back(h=28.0, spin=[period(0.05)]))
         small = back(h=28.0, spin=[period(5.0)])
-        self.assertIn("no spacecraft that has touched an asteroid this small.", small)
+        self.assertIn("smaller than the smallest asteroid a spacecraft has touched", small)
         self.assertNotIn("18 m", small)                 # the JWST size is named once, with its source, on rung two
 
     def test_sampled_and_visited_asteroids(self):
@@ -994,12 +983,12 @@ class Ladder(unittest.TestCase):
         self.assertEqual(bennu.ladder[3]["status"], "measured")
         self.assertEqual(bennu.ladder[3]["text"], "The sample holds 0.84–0.95% hydrogen and 4.5–4.7% carbon "
                          "by weight (Lauretta et al. 2024).")
-        self.assertIn("Grams: done. 121.6 g returned from this asteroid (OSIRIS-REx, 2023), for $1.02–1.16 billion",
+        self.assertIn("Done: 121.6 g returned (OSIRIS-REx, 2023); mission cost $1.02–1.16 billion",
                       bennu.ladder[4]["text"])
         # the price tag gives way to the sample: no odds on water from its class beside the sample's own result
         self.assertEqual(bennu.value["statement_ids"], ["sample_water_at_most", "water_market"])
-        self.assertEqual(bennu.value["statements"][0], "If the whole body matches the returned sample, and all its "
-                         "hydrogen is in water, it holds at most 8 million t of water.")
+        self.assertEqual(bennu.value["statements"][0], "Water, scaling the returned sample to the whole body with all "
+                         "its hydrogen as water: at most 8 million t.")
         for text in bennu.value["statements"]:
             self.assertNotIn("Of 100 like it", text)
             self.assertNotIn("S/Q", text)
@@ -1011,21 +1000,20 @@ class Ladder(unittest.TestCase):
                          surface=[fact("class", "Cb", "ssodnet")]))
         self.assertEqual(ryugu.value["statement_ids"], ["sample_water", "water_market"])
         self.assertRegex(ryugu.value["statements"][0],
-                         r"^If the whole body matches the returned sample, it holds \d+ million to \d+ million t of water\.$")
+                         r"^Water, scaling the returned sample to the whole body: \d+ million to \d+ million t\.$")
         self.assertEqual(ryugu.ladder[3]["text"], "The sample holds 6.84 ± 0.34% water by weight (Yokoyama et al. 2023).")
         itokawa = run(make(h=19.26, occ=0, designation="1998 SF36", name="Itokawa", number=25143,
                            size=[diameter(326.0, 315.0, 337.0)], spin=[period(12.132)],
                            surface=[fact("class", "S", "ssodnet")]))
-        self.assertEqual(itokawa.ladder[3]["text"], "A spacecraft sampled it. We have no analysis of the sample on file.")
-        self.assertEqual(itokawa.value["statements"],
-                         ["We have no analysis of the returned sample on file, so we give no figure."])
+        self.assertEqual(itokawa.ladder[3]["text"], "Sampled by a spacecraft; no analysis of the sample on file.")
+        self.assertEqual(itokawa.value["statements"], ["No analysis of the returned sample on file; no estimate."])
         for text in walk_strings(itokawa.value["statements"]):
             self.assertNotIn("$", text)                  # no dollar floor from its class beside a returned sample
         kamo = run(make(h=24.31, occ=0, designation="2016 HO3", name="Kamoʻoalewa", number=469219,
                         aliases=["469219", "2016 HO3", "Kamo`oalewa"], size=[diameter(18.0, 16.0, 20.0, "curated")],
                         spin=[period(0.465, "curated", None)]))
-        self.assertIn("Tianwen-2 reached this asteroid in July 2026", kamo.ladder[4]["text"])
-        self.assertNotIn("we found one spacecraft", kamo.ladder[1]["text"])
+        self.assertIn("Tianwen-2 at this asteroid since July 2026", kamo.ladder[4]["text"])
+        self.assertNotIn("one spacecraft has reached", kamo.ladder[1]["text"])
         # its own entry and the sentence other entries carry now rest on the same 18 m
         self.assertAlmostEqual(kamo.summary["size_m"]["q50"], 18.0, delta=0.1)
         self.assertEqual([g["status"] for g in kamo.missions["surface"]["gates"]], ["pass", "fail", "fail"])
@@ -1036,7 +1024,7 @@ class Ladder(unittest.TestCase):
         self.check_shape(r)
         self.assertEqual([x["status"] for x in r.ladder], ["measured", "measured", "unknown", "unknown", "unknown"])
         # the spin row names the source not checked; the rung says why there is no estimate
-        self.assertEqual(r.ladder[2]["text"], "JPL lists no brightness for it, so we cannot estimate its diameter or spin.")
+        self.assertEqual(r.ladder[2]["text"], "No absolute magnitude listed by JPL: diameter and rotation period not estimated.")
         plain = run(make(h=None, occ=9, arc=1, window=None))
         self.assertEqual(plain.ladder[2]["text"], r.ladder[2]["text"])
 

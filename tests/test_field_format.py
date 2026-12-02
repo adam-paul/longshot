@@ -319,10 +319,10 @@ class Scripts(unittest.TestCase):
         self.assertIn("const sizeState = r => cols.state[r] & 3;", app)
         # measured on the front page where the size row is measured or a bound, from whichever source gives it
         self.assertIn("const measured = r => sizeState(r) >= 2;", app)
-        # the tip: a measured diameter is its value; a range is only ever an estimate's 90% range, and says so
+        # the tip: a measured diameter is its value; a range is only ever an estimate's 90% interval, and says so
         self.assertIn("const size = measured(i) ? `${metres(cols.size_q50[i])} ${unit('m')} ${k(sizeState(i) === 2 ? 'measured, a bound' : 'measured')}`", app)
-        self.assertIn(": `${sig2(cols.size_q05[i])}–${sig2(cols.size_q95[i])} ${unit('m')} ${k('90% range, estimated')}`;", app)
-        self.assertNotIn("90% range, measured", app)
+        self.assertIn(": `${sig2(cols.size_q05[i])}–${sig2(cols.size_q95[i])} ${unit('m')} ${k('90% interval, estimated')}`;", app)
+        self.assertNotIn("90% interval, measured", app)
 
     def test_two_states_on_the_surface(self):
         """docs/design.md section 3: the front page says measured or estimated, and a mission type's viability is

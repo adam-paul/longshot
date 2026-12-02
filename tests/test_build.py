@@ -115,6 +115,15 @@ def row_lines(section) -> tuple[list[dict], list[str], list[str]]:
                 links = [a.attrs["href"].removeprefix("#src-") for td in tr.find("td", cls="s") for a in td.find("a")]
                 pending.append({"label": th.text(), "v": cell("v"), "r": cell("r"), "g": cell("q"),
                                 "source": links[0] if links else None})
+        elif kid.tag == "table" and "traj" in kid.classes:
+            # the reach row's two trajectories as one table: each cell is one of the ledger's facts
+            lines += pending
+            pending = []
+            names = {name: (dv, days) for name, dv, days in t.TRAJECTORIES}
+            for tr in kid.find("tbody")[0].find("tr"):
+                dv, days = names[tr.find("th")[0].text()]
+                for label, td in zip((dv, days), tr.find("td")):
+                    pending.append({"label": t.cap(t.label("reach", label)), "v": td.text(), "r": "", "g": "", "source": None})
         elif kid.tag == "p" and "srcline" in kid.classes:
             link = kid.find("a")[0].attrs["href"].removeprefix("#src-")
             for line in pending:
@@ -266,7 +275,7 @@ class BuildCase(unittest.TestCase):
                     if "conflicts" in want:
                         self.assertEqual(bool(conflicts), bool(want["conflicts"]), where)
                         for parts in want["conflicts"]:
-                            self.assertTrue(any(all(p in sentence for p in parts) for sentence in conflicts),
+                            self.assertTrue(any(all(t.std(p) in sentence for p in parts) for sentence in conflicts),
                                             f"{where}: {conflicts}")
         self.assertGreater(checked, 100)
 
