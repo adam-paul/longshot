@@ -1,7 +1,5 @@
 """Elimination by mission type: each gate pass, fail or untested, per method/v0_1/missions.toml.
 
-    records = missions.apply(records)     # stage 3: fills record.missions
-
 A gate passes or fails when a measurement decides it: the measured value clears
 the preset by missions.toml [rules.decide].sigma times its stated error (or,
 for a size with no stated error, by its no_range_factor). Otherwise it is
@@ -11,9 +9,7 @@ the share of draws that pass every undecided gate at once; nothing is
 multiplied across gates.
 
 A gate's text says only what its row does not: why a measurement did not
-decide. It is empty when the row says it all. A source that was not checked is
-named once, in its row on the entry; the gate rests on the estimate and does not
-name the source again. Nothing here says "not measured" of a row a source was not
+decide. It is empty when the row says it all. Nothing here says "not measured" of a row a source was not
 checked for. A visitor reads the statuses as a viability: Yes, No or an estimated chance,
 counted as viable, not viable and estimated (docs/design.md section 3); the record
 keeps pass, fail and untested.
@@ -175,7 +171,6 @@ def _mass(g, record, inp: Inputs, d: Draws | None, m):
 def _spin(g, record, inp: Inputs, d: Draws | None, m):
     op, preset = g["op"], g["preset"]
     k = m.missions["rules"]["decide"]["sigma"]
-    row = record.rows["spin"]
     if inp.period is not None:
         x = inp.period
         lo, hi = x.reach(k)
@@ -255,14 +250,5 @@ def evaluate(record: ObjectRecord, d: Draws | None, m: Method) -> dict:
     return out
 
 
-def apply_one(record: ObjectRecord, d: Draws | None, m: Method) -> ObjectRecord:
+def apply_one(record: ObjectRecord, d: Draws | None, m: Method) -> None:
     record.missions = evaluate(record, d, m)
-    return record
-
-
-def apply(records: list[ObjectRecord], m: Method | None = None) -> list[ObjectRecord]:
-    """Stage 3: elimination by mission type."""
-    m = m or method_mod.load()
-    for r in records:
-        apply_one(r, draws_mod.for_record(r, m), m)
-    return records

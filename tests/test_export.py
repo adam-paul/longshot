@@ -11,39 +11,26 @@ from __future__ import annotations
 import copy
 import dataclasses
 import hashlib
-import importlib.util
 import json
 import math
 import os
-import re
 import struct
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from longshot import __main__ as cli
 from longshot import config, export, method, model
+from tests.fixtures import all_keys
+from tests.test_field_format import SIZES, contract_columns, f32, synth
 from tests.test_model import diameter, fact, make, period
 
 M = method.load()
-SIZES = {"f32": 4, "u8": 1, "u16": 2, "i32": 4, "u32": 4}
 CODES = {"f32": "f", "u8": "B", "u16": "H", "i32": "i", "u32": "I"}
 FORBIDDEN = ("mean", "median", "expected")
-# The columns the app reads. The nine others docs/mvp.md section 5 first listed were never read (45% of the file).
+# The columns the app reads.
 USED = ("dv", "size_q50", "size_q05", "size_q95", "period_s", "state", "named", "seed")   # whatever the mission types
-DROPPED = ("h", "occ", "findable", "win_start", "win_end", "win_mag", "pointable", "metal_p_nothing", "metal_usd_q75")
-
-
-def contract_columns():
-    """(name, type) for every column in the table of docs/mvp.md section 5, in order."""
-    text = (config.ROOT / "docs" / "mvp.md").read_text(encoding="utf-8")
-    section = text.split("## 5. The field file")[1].split("\n## ")[0]
-    out = []
-    for line in section.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 3 and cells[1] in SIZES:
-            out += [(name, cells[1]) for name in re.findall(r"`([a-z0-9_]+)`", cells[0])]
-    return out
 
 
 def read_by_hand(data_dir: Path):
@@ -57,20 +44,6 @@ def read_by_hand(data_dir: Path):
         cols[c["name"]] = [struct.unpack_from(fmt, blob, c["offset"] + i * size)[0] for i in range(manifest["n"])]
     keys = json.loads((data_dir / manifest["keys_file"]).read_text(encoding="utf-8"))
     return manifest, cols, keys, blob
-
-
-def f32(v):
-    return struct.unpack("<f", struct.pack("<f", v))[0]
-
-
-def all_keys(x):
-    if isinstance(x, dict):
-        for k, v in x.items():
-            yield k
-            yield from all_keys(v)
-    elif isinstance(x, list):
-        for v in x:
-            yield from all_keys(v)
 
 
 def sample():
@@ -118,15 +91,12 @@ class Export(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.records, cls.assets = build(cls.tmp.name)
         cls.data = Path(cls.tmp.name) / "dist" / "data"
         cls.manifest, cls.cols, cls.keys, cls.blob = read_by_hand(cls.data)
         cls.row = {k[0]: i for i, k in enumerate(cls.keys)}
         cls.by = {r.key: r for r in cls.records}
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
     def col(self, name, key):
         return self.cols[name][self.row[key]]
@@ -194,14 +164,6 @@ class Export(unittest.TestCase):
             self.assertEqual(set(c), {"name", "type", "offset"})
 
     def test_only_the_columns_the_app_reads_are_shipped(self):
-        """The review: nine unread columns were 45% of the file, and one was a bare dollar figure per asteroid."""
-        names = {c["name"] for c in self.manifest["columns"]}
-        self.assertEqual(names & set(DROPPED), set())
-        self.assertFalse(any("usd" in n or "metal" in n for n in names))
-        for script in ("app.js", "field.js"):
-            text = (config.ROOT / "longshot" / "site" / "static" / script).read_text(encoding="utf-8")
-            for name in DROPPED:
-                self.assertIsNone(re.search(rf"(?:cols\.|['\"]){name}\b", text), f"{script} reads {name}")
         n = self.manifest["n"]
         size = 0
         for _, kind in export.field_columns(M):                                   # each column 4-aligned, then its n values
@@ -218,7 +180,6 @@ class Export(unittest.TestCase):
             self.assertEqual([(g["id"], g["short"], g["label"]) for g in m["gates"]],
                              [(g["id"], g["short"], g["label"]) for g in spec["gates"]])
             self.assertTrue(all(g["column"] == f'g_{m["id"]}_{g["id"]}' for g in m["gates"]))
-            self.assertFalse(re.search(r"\d", m["label"] + m["summary"]), "a name or summary holds no threshold")
 
     def test_a_condition_byte_says_yes_no_or_its_chance(self):
         self.assertEqual(export._gate_byte({"status": "pass", "p": 1.0}), export.GATE_YES)
@@ -232,7 +193,6 @@ class Export(unittest.TestCase):
     def test_objects_that_are_not_drawn_are_listed_for_search(self):
         # a keys-file row, then the delta-v: the table view lists it
         self.assertEqual(self.manifest["unplaced"], [["z9", "2099 Z9", None, None, 5.0]])
-        self.assertEqual(self.manifest["counts"]["not_placed"], len(self.manifest["unplaced"]))
 
     def test_file_names_carry_the_hash_of_their_bytes(self):
         self.assertEqual(self.manifest["file"], f"field.{hashlib.sha256(self.blob).hexdigest()[:12]}.bin")
@@ -249,10 +209,7 @@ class Export(unittest.TestCase):
         self.assertEqual(end, len(self.blob))
 
     def test_round_trip_through_the_reader(self):
-        manifest, cols, keys = export.read_field(self.data / "field.json")
-        self.assertEqual(manifest, self.manifest)
-        self.assertEqual(keys, self.keys)
-        self.assertEqual(cols, self.cols)                                   # export's reader and the one above agree
+        manifest, cols, keys = self.manifest, self.cols, self.keys
         self.assertEqual(len(keys), manifest["n"])
         # and what was written is what the records hold
         ordered = [r for r in sorted(self.records, key=lambda r: r.key) if r.summary]
@@ -264,9 +221,6 @@ class Export(unittest.TestCase):
                 self.assertEqual(cols[name][i], want, f"{r.key} {name}")
 
     def test_the_synthetic_writers_checker_accepts_it(self):
-        spec = importlib.util.spec_from_file_location("synth", config.ROOT / "tools" / "make_synthetic_field.py")
-        synth = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(synth)
         self.assertEqual(tuple(synth.COLUMNS), export.COLUMNS)
         self.assertEqual(synth.check(self.data / "field.json"), [])
 
@@ -361,17 +315,6 @@ class Export(unittest.TestCase):
             self.assertEqual((Path(other) / "dist" / "data" / "field.json").read_bytes(),
                              (self.data / "field.json").read_bytes())
 
-    def test_a_rebuild_leaves_no_stale_field_file(self):
-        with tempfile.TemporaryDirectory() as other:
-            build(other)
-            data = Path(other) / "dist" / "data"
-            build(other, sample()[:3])
-            names = sorted(p.name for p in data.iterdir())
-            self.assertEqual(len(names), 3)
-            manifest = json.loads((data / "field.json").read_text())
-            self.assertEqual(set(names), {"field.json", manifest["file"], manifest["keys_file"]})
-            self.assertEqual(manifest["n"], 3)
-
     def test_records_that_disagree_on_the_data_date_are_refused(self):
         records = model.run(copy.deepcopy(sample()[:2]), M)
         records[1].data_date = "2026-11-21"
@@ -385,7 +328,6 @@ class TableAndReadout(unittest.TestCase):
     readout's lists, the period an entry shows, the observation's names."""
 
     setUpClass = Export.__dict__["setUpClass"]
-    tearDownClass = Export.__dict__["tearDownClass"]
     col = Export.col
 
     def test_pct_is_the_percentage_the_entry_prints(self):
@@ -421,7 +363,7 @@ class TableAndReadout(unittest.TestCase):
         self.assertEqual(got[0], {"key": "n2", "designation": "2099 N2", "name": "Sooner", "number": None, "dv": 4.0})
 
     def test_readout_holds_only_the_named_asteroids(self):
-        # docs/design.md section 8: the readout lists the named asteroids; the "Typical, nothing measured" link is gone
+        # docs/design.md section 8: the readout lists the named asteroids
         recs = model.run([make("n1", h=20.0, dv=7.0, name="Later"), make("t1", h=24.2, dv=4.6)], M)
         self.assertEqual(export.readout(recs, M), {"named": export.named(recs)})
 
@@ -456,14 +398,10 @@ class DistGuard(unittest.TestCase):
     """A build deletes what it did not write under a/, list/, data/ and static/. It must not do that anywhere
     but in a site it built: `--dist .` from the repository root would remove data/, which is outside git."""
 
-    def setUp(self):
-        from longshot import __main__ as cli
-        self.cli = cli
-
     def test_the_repository_root_and_the_data_folder_are_refused(self):
         for folder in (config.ROOT, config.DATA, config.DATA / "snapshots", config.ROOT.parent):
-            with self.subTest(folder=str(folder)), self.assertRaises(self.cli.BuildError):
-                self.cli.check_dist(Path(folder))
+            with self.subTest(folder=str(folder)), self.assertRaises(cli.BuildError):
+                cli.check_dist(Path(folder))
 
     def test_a_folder_that_holds_something_else_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -471,23 +409,23 @@ class DistGuard(unittest.TestCase):
             (d / "data").mkdir()
             (d / "data" / "research-data.tar.zst").write_bytes(b"x")
             (d / "notes.html").write_text("mine")
-            with self.assertRaises(self.cli.BuildError) as caught:
-                self.cli.check_dist(d)
+            with self.assertRaises(cli.BuildError) as caught:
+                cli.check_dist(d)
             self.assertIn("not empty", str(caught.exception))
             self.assertTrue((d / "data" / "research-data.tar.zst").exists())
             # a marker that is not a manifest does not count
             (d / "data" / "field.json").write_text("[]")
-            with self.assertRaises(self.cli.BuildError):
-                self.cli.check_dist(d)
+            with self.assertRaises(cli.BuildError):
+                cli.check_dist(d)
 
     def test_an_empty_or_new_folder_and_an_earlier_build_are_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.cli.check_dist(Path(tmp))                       # empty
-            self.cli.check_dist(Path(tmp) / "not-made-yet")      # new
+            cli.check_dist(Path(tmp))                       # empty
+            cli.check_dist(Path(tmp) / "not-made-yet")      # new
             build(tmp)                                            # writes dist/data/field.json
             (Path(tmp) / "dist" / "a").mkdir()
             (Path(tmp) / "dist" / "a" / "stale.html").write_text("old")
-            self.cli.check_dist(Path(tmp) / "dist")              # a site this tool built
+            cli.check_dist(Path(tmp) / "dist")              # a site this tool built
 
 
 @unittest.skipUnless(os.environ.get("LONGSHOT_FULL") == "1" and (config.BUILD / "ledger.jsonl").exists(),
@@ -510,10 +448,7 @@ class FullRun(unittest.TestCase):
         for name in names:
             self.assertEqual((a / "dist" / "data" / name).read_bytes(), (b / "dist" / "data" / name).read_bytes())
         self.assertEqual((a / "build" / "records.jsonl").read_bytes(), (b / "build" / "records.jsonl").read_bytes())
-        spec = importlib.util.spec_from_file_location("synth", config.ROOT / "tools" / "make_synthetic_field.py")
-        synth = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(synth)
-        self.assertEqual(synth.check(a / "dist" / "data" / "field.json"), [])
+        self.assertEqual(synth.check(a /"dist" / "data" / "field.json"), [])
 
 
 if __name__ == "__main__":

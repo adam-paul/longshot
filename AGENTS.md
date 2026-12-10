@@ -7,7 +7,6 @@ Name tentative. A site that shows what is and is not known about each near-Earth
 - `DESIGN.md`: Adam's direction in his own words, what is decided, what is proposed, and what is open. It overrides the plan on anything about the site.
 - `docs/mvp.md`: the build contract: layout, inputs, record format, field file, pages, URL state.
 - `docs/design.md`: the rules for every page, component and word on the site.
-- `docs/build-report.md`: what the build does, its numbers, what is weak, and the decisions waiting for Adam.
 - `docs/method.md` and `docs/method-value.md`: the constants in `method/v0_1/*.toml` and where each comes from.
 - `docs/plan.md`: the science. Section 1 is what the research found, 3.5 the release order, 6 what is decided, 7 what is unverified. Appendix A is the validation protocol, B the build notes, C the work packages.
 - `docs/research/`: the evidence. Do not read it end to end. Where files disagree, `verify-*.md` and `summaries-verification.md` win over the first-round reports and `summaries-round1.md`. By part:
@@ -20,7 +19,7 @@ Name tentative. A site that shows what is and is not known about each near-Earth
   - site ideas: `presentation.md`, and the three concepts at the end of `summaries-review.md`
   - keeping the data current: `architecture/summaries-backbone.md`
 - `data/research-data-*.tar.zst` (outside git): the snapshots, downloads, scripts and outputs behind the plan's numbers. Unpack with `mkdir -p data/research && zstd -dc data/research-data-<date>.tar.zst | tar -x -C data/research`. Paths in the research files and scripts that start `data/research/` point into that folder.
-- Also in `data/` (outside git): `snapshots/<date>/` (JPL's bulk lists, one folder per pull), `sources/` (one folder per source: tables and fetched records, with their fetch logs), and `archive/` (superseded files; `docs/cleanup-*.md` lists them).
+- Also in `data/` (outside git): `snapshots/<date>/` (JPL's bulk lists, one folder per pull), `sources/` (one folder per source: tables and fetched records, with their fetch logs), and `archive/` (superseded files).
 
 ## Layout and commands
 
@@ -51,7 +50,7 @@ Principles of the data:
 
 ## Rules
 
-- AGENTS.md is the only context file. Never create CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md, and never run `/init` or `/import`. It holds lasting rules and pointers, not the project's current state: that lives in Linear, `docs/build-report.md` and git.
+- AGENTS.md is the only context file. Never create CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md, and never run `/init` or `/import`. It holds lasting rules and pointers, not the project's current state: that lives in Linear and git.
 - No message to an outside group and no public address until Adam says so.
 - The stack is decided (`DESIGN.md` section 8): pre-built files, hand-written WebGL2, plain JavaScript and CSS, Python standard library. Ask before adding any dependency, in Python or JavaScript, and before choosing a host.
 - Python goes through uv (`uv add`, lockfile committed), never `pip` or `uv pip install`, on a uv-managed interpreter (`uv venv --python 3.12`); the system Python cannot build environments reliably. The pipeline's package list is empty: standard library only. Say up front when something needs sudo.

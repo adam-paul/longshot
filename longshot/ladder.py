@@ -1,7 +1,5 @@
 """The difficulty ladder: five rungs per method/v0_1/ladder.toml.
 
-    records = ladder.apply(records)       # stage 6: fills record.ladder (needs summary, missions and value)
-
     record.ladder = [{rung, status (measured|prior|unknown), text}] x 5, in longshot.types.LADDER order
 
 Every sentence is a template from the method file, filled from the record.
@@ -23,7 +21,7 @@ import math
 from longshot import draws as draws_mod
 from longshot import method as method_mod
 from longshot import observe as observe_mod
-from longshot.draws import Inputs
+from longshot.draws import Inputs, fact_for
 from longshot.method import Method
 from longshot.missions import figures
 from longshot.types import LADDER, ObjectRecord
@@ -54,20 +52,6 @@ def count_words(p: float) -> str:
     if n > 99:
         return ">99%"
     return f"{n}%"
-
-
-def _names(record: ObjectRecord) -> set[str]:
-    out = {record.designation, record.name, str(record.number) if record.number else None, *record.aliases}
-    return {str(x) for x in out if x}
-
-
-def fact_for(record: ObjectRecord, m: Method, kind: str) -> dict | None:
-    """The fact of this kind (sample_return, in_position) whose target is this asteroid."""
-    names = _names(record)
-    for f in m.ladder["fact"]:
-        if f.get("kind") == kind and names & set(f.get("objects", [])):
-            return f
-    return None
 
 
 def size_range(record: ObjectRecord, inp: Inputs) -> tuple[float, float] | None:
@@ -127,8 +111,7 @@ def reached(record, inp: Inputs, m: Method) -> dict:
         parts = [state["text"]]
     rng = size_range(record, inp)
     small = _by_id(rung["suffix"], "small_bodies_reached")
-    if rng is not None and rng[1] < m.ladder["thresholds"]["small_m"] and fact_for(record, m, "in_position") is None \
-            and not record.gone:
+    if rng is not None and rng[1] < m.ladder["thresholds"]["small_m"] and fact_for(record, m, "in_position") is None:
         parts.append(small["text"])
     return {"rung": "reached", "status": state["status"], "text": " ".join(parts)}
 
@@ -209,9 +192,6 @@ def workable(record, inp: Inputs, m: Method) -> dict:
 
 def anything_in_it(record, inp: Inputs, m: Method) -> dict:
     rung = m.ladder["rung"]["anything_in_it"]
-    if record.gone:
-        state = _by_id(rung["state"], "gone")
-        return {"rung": "anything_in_it", "status": state["status"], "text": state["text"]}
     sample = fact_for(record, m, "sample_return")
     if sample is not None:
         state = _by_id(rung["state"], "sampled")
@@ -234,8 +214,6 @@ def anything_in_it(record, inp: Inputs, m: Method) -> dict:
 def brought_back(record, inp: Inputs, m: Method) -> dict:
     rung = m.ladder["rung"]["brought_back"]
     states = rung["state"]
-    if record.gone:
-        return {"rung": "brought_back", "status": "measured", "text": _state(states, special="gone")["text"]}
     rng = size_range(record, inp)
     spin = spin_class(inp, m)
     measured = record.rows["size"].state == "measured" and inp.size is not None and spin != "not_measured"
@@ -281,15 +259,6 @@ def build(record: ObjectRecord, inp: Inputs, m: Method) -> list[dict]:
     return [RUNGS[r](record, inp, m) for r in order]
 
 
-def apply_one(record: ObjectRecord, d, m: Method) -> ObjectRecord:
+def apply_one(record: ObjectRecord, d, m: Method) -> None:
     inp = d.inputs if d is not None else draws_mod.inputs(record, m)
     record.ladder = build(record, inp, m)
-    return record
-
-
-def apply(records: list[ObjectRecord], m: Method | None = None) -> list[ObjectRecord]:
-    """Stage 6: the five rungs. Reads the rows, record.summary, record.missions and record.value."""
-    m = m or method_mod.load()
-    for r in records:
-        apply_one(r, draws_mod.for_record(r, m), m)
-    return records

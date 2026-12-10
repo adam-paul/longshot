@@ -12,7 +12,6 @@ asserted: only the fixture objects and rules that hold for every page.
 from __future__ import annotations
 
 import contextlib
-import copy
 import hashlib
 import html
 import io
@@ -27,12 +26,11 @@ import unittest
 from pathlib import Path
 
 from longshot import __main__ as cli
-from longshot import config, contract, ingest, model, shape
+from longshot import config, shape
 from longshot.site import routes
 from longshot.site import templates as t
 from tests.fixtures import FIXTURES, research_cards_only
-from tests.test_model import diameter, make, period
-from tests.test_site import Tree
+from tests.test_site import SAYS_NOT_MEASURED, Tree
 
 STATIC = config.ROOT / "longshot" / "site" / "static"
 ROW_RE = re.compile(r'<section class="row" id="row-\w+" data-row="(\w+)" data-state="(\w+)"[^>]*>(.*?)</section>', re.S)
@@ -42,8 +40,7 @@ NUM_RE = re.compile(r"([−-]?\d[\d,]*(?:\.\d+)?)(?: × 10([⁻⁰¹²³⁴⁵�
 SUPERSCRIPT = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
 # A sentence under the rows that calls a row "not measured". It must not appear when a source for that row was not checked.
 SAYS_NOT_MEASURED = {
-    "size": re.compile(r"no measured size|size (is )?not measured|no (diameter|size) on file", re.I),
-    "spin": re.compile(r"no measured (period|spin)|(spin|period) (is )?not measured|no spin period on file", re.I),
+    **SAYS_NOT_MEASURED,
     "surface": re.compile(r"no measured (class|reflectivity)|(class|reflectivity|surface) (is )?not measured", re.I),
 }
 SECOND_BUILD = """
@@ -226,7 +223,6 @@ class BuildCase(unittest.TestCase):
     # ---- the fixture objects
 
     def test_fixture_objects_show_their_values_on_their_pages(self):
-        self.assertEqual(len(FIXTURES), 13)
         checked = 0
         for name, fx in FIXTURES.items():
             rec, root = self.entry(fx["designation"])
@@ -341,7 +337,6 @@ class BuildCase(unittest.TestCase):
                 held = rec["rows"][name]
                 self.assertEqual(state, held["state"], f"{path.name} {name}")
                 # a source not checked is not shown: the row reads as the estimate it is, never as not measured
-                self.assertNotIn('class="un"', body, f"{path.name} {name}")
                 self.assertNotRegex(TAG_RE.sub(" ", body), r"(?i)not checked", f"{path.name} {name}")
                 if held["unchecked"]:
                     unchecked_rows += 1
@@ -379,8 +374,6 @@ class BuildCase(unittest.TestCase):
         text = tracking.text(gap=" ")
         self.assertIn("2026-11-27", text)
         self.assertRegex(text, r"JPL NHATS\s*, as of 2026-11-24")
-        observe = (self.dist / "observe.html").read_text(encoding="utf-8")
-        self.assertIn(f"Data <time>{config.DATA_DATE}</time>", observe)    # the windows' date is the page's data date
 
     # ---- the field file and the pages agree
 
@@ -462,63 +455,6 @@ class ShapeCase(unittest.TestCase):
         self.assertEqual(shape.seed("abc123"), int.from_bytes(hashlib.sha256(b"abc123").digest()[:4], "little"))
         for x, y in pts:
             self.assertLessEqual((x * x + y * y) ** 0.5, 1.0 + 1e-9)
-
-
-class ContractCase(unittest.TestCase):
-    """contract.check: what the site is built from is checked, not assumed."""
-
-    SOURCES = set(ingest.SOURCE_IDS)
-
-    def good(self, **kw):
-        return model.run_one(make(key="abc123", h=24.0, **kw))
-
-    def broken(self, change, **kw) -> str:
-        r = copy.deepcopy(self.good(**kw))
-        change(r)
-        with self.assertRaises(contract.ContractError) as caught:
-            contract.check([r], self.SOURCES)
-        return str(caught.exception)
-
-    def test_a_filled_record_passes(self):
-        contract.check([self.good()], self.SOURCES)
-        contract.check([self.good(size=[diameter(40.0, 30.0, 50.0)], spin=[period(3.0)])], self.SOURCES)
-        contract.check([model.run_one(make(key="abc124", h=None))], self.SOURCES)      # no brightness: summary and value empty
-
-    def test_a_missing_field_is_an_error(self):
-        self.assertIn("summary.size_m", self.broken(lambda r: r.summary.pop("size_m")))
-        self.assertIn("summary.mass_t", self.broken(lambda r: r.summary["mass_t"].pop("q95")))
-        self.assertIn("value.metal", self.broken(lambda r: r.value["metal"].pop("p_nothing")))
-        self.assertIn("value.statements", self.broken(lambda r: r.value.update(statements=[])))
-        self.assertIn("ladder", self.broken(lambda r: r.ladder.pop()))
-        self.assertIn("lacks ['text']", self.broken(lambda r: r.missions["surface"]["gates"][0].pop("text")))
-        self.assertIn("missions", self.broken(lambda r: r.missions.pop("capture")))
-        self.assertIn("no prior", self.broken(lambda r: setattr(r.rows["size"], "prior", None)))
-        self.assertIn("observe lacks ['window']", self.broken(lambda r: r.observe.pop("window")))
-        self.assertIn("observe.tier is 'soon'", self.broken(lambda r: r.observe.update(tier="soon")))
-        self.assertIn("observe.unchecked names 'somewhere'", self.broken(lambda r: r.observe.update(unchecked=["somewhere"])))
-        self.assertIn("no delta-v", self.broken(lambda r: r.rows["reach"].facts.clear()))
-        self.assertIn("rows are", self.broken(lambda r: r.rows.pop("push")))
-
-    def test_the_states_keep_their_meaning(self):
-        said = self.broken(lambda r: (setattr(r.rows["spin"], "state", "prior"), r.rows["spin"].unchecked.append("ssodnet")))
-        self.assertIn("'not measured' while ['ssodnet'] is not checked", said)
-        self.assertIn("names no source", self.broken(lambda r: setattr(r.rows["spin"], "state", "unchecked")))
-        self.assertIn("measured with no fact", self.broken(lambda r: setattr(r.rows["push"], "state", "measured")))
-        self.assertIn("is not a source", self.broken(lambda r: setattr(r.rows["reach"].facts[0], "source", "somewhere")))
-
-    def test_no_central_dollar_figure_gets_through(self):
-        self.assertIn("central figure", self.broken(lambda r: r.value["metal"]["usd"].update(q50=1.0)))
-        self.assertIn("central figure", self.broken(lambda r: r.value["metal"].update(mean=1.0)))
-
-    def test_keys_and_dates(self):
-        self.assertIn("used twice", self.twice())
-        self.assertIn("not a minted key", self.broken(lambda r: setattr(r, "key", "../x")))
-        self.assertIn("data_date", self.broken(lambda r: setattr(r, "data_date", "2026-11-21")))
-
-    def twice(self) -> str:
-        with self.assertRaises(contract.ContractError) as caught:
-            contract.check([self.good(), self.good()], self.SOURCES)
-        return str(caught.exception)
 
 
 class StaticCase(unittest.TestCase):

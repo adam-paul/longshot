@@ -537,6 +537,9 @@ EXTRA_FIXTURES = {
 # a stable view of the data for tests
 
 import contextlib
+import importlib.util
+import tomllib
+from pathlib import Path
 from unittest import mock
 
 
@@ -558,3 +561,37 @@ def research_cards_only():
             yield
         finally:
             ingest.reset()
+
+
+def load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "tools" / (name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_toml(name):
+    from longshot import config
+    with open(config.METHOD_DIR / name, "rb") as fh:
+        return tomllib.load(fh)
+
+
+def all_keys(x):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield k
+            yield from all_keys(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from all_keys(v)
+
+
+def all_strings(x):
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from all_strings(v)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            yield from all_strings(v)

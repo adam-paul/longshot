@@ -15,10 +15,9 @@ from longshot.ingest._common import IngestError, date_cell, num, number, read_js
 from longshot.types import Claim, Coverage, Source
 
 SOURCE_ID = "jpl-sbdb"
-ROWS = ("tracking", "size", "spin", "surface", "push")
 NEEDED = (
     "pdes", "H", "H_sigma", "diameter", "diameter_sigma", "albedo", "rot_per", "density", "spec_B", "spec_T",
-    "e", "a", "q", "i", "moid", "class", "condition_code", "data_arc", "n_obs_used", "n_del_obs_used",
+    "condition_code", "data_arc", "n_obs_used", "n_del_obs_used",
     "n_dop_obs_used", "first_obs", "last_obs", "A1", "A1_sigma", "A2", "A2_sigma", "A3", "A3_sigma", "orbit_id",
 )
 PUSH_NOTE = "bulk value, rounded to two figures; the force law is not given"
@@ -97,12 +96,6 @@ def claims_for(key: str, d: dict) -> list[Claim]:
     add("first_obs", date_cell(d.get("first_obs"), f"{where}: first_obs"), "date", ref=ref)
     add("last_obs", date_cell(d.get("last_obs"), f"{where}: last_obs"), "date", ref=ref)
     add("orbit_id", orbit)
-    add("orbit_class", text(d.get("class")))
-    add("a_au", n("a"), "au", ref=ref)
-    add("e", n("e"), "", ref=ref)
-    add("i_deg", n("i"), "deg", ref=ref)
-    add("q_au", n("q"), "au", ref=ref)
-    add("moid_au", n("moid"), "au", ref=ref)
 
     # brightness
     h = n("H")
@@ -155,14 +148,14 @@ def load() -> tuple[list[Claim], list[Coverage]]:
     for key in nhats.reachable():
         d = table.get(index.identity(key).pdes)
         if d is None:
-            for row in ROWS:
+            for row in _ROW_PROPS:
                 coverage.append(Coverage(key=key, row=row, source=SOURCE_ID, outcome="unchecked",
                                          reason="not in JPL's table of near-Earth objects"))
             continue
         mine = claims_for(key, d)
         claims += mine
         props = {c.prop for c in mine}
-        for row in ROWS:
+        for row in _ROW_PROPS:
             found = any(p in props for p in _ROW_PROPS[row])
             coverage.append(Coverage(key=key, row=row, source=SOURCE_ID, outcome="found" if found else "absent"))
     return claims, coverage

@@ -17,27 +17,20 @@ import dataclasses
 import math
 import os
 import sys
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from method_lib import Report, config, fl, load_nhats  # noqa: E402
 
-from longshot import draws, ids, ingest, ledger, method, missions, model, priors  # noqa: E402
-from longshot.ingest import ssodnet  # noqa: E402
+from longshot import draws, ids, ledger, method, missions, model, priors  # noqa: E402
+from tests.fixtures import research_cards_only  # noqa: E402
 
 P_TOLERANCE = 0.005          # a recorded chance may differ from the derived one by this much
 
 
 def build_records():
     """The ledger for the whole list, from files that do not change: the research snapshot of cards alone."""
-    nowhere = config.ROOT / "tests" / "_not_a_folder"
-    ingest.reset()
-    with mock.patch.object(ssodnet, "LIVE_CARDS", nowhere / "cards"), \
-            mock.patch.object(ssodnet, "JOURNAL", nowhere / "journal.jsonl"):
-        try:
-            return ledger.build(write_file=False)
-        finally:
-            ingest.reset()
+    with research_cards_only():
+        return ledger.build(write_file=False)
 
 
 def with_preset(m, mission, gate_id, value):
@@ -61,11 +54,11 @@ def facts(record, m):
 
     def src(f):
         ref = (f.ref or "").split(";")[0].split(" (")[0].strip()
-        return f"{draws.spoken(f.source)}, {ref}" if ref and f.source in ("ssodnet", "curated") else draws.spoken(f.source)
+        return f"{ledger.SPOKEN[f.source]}, {ref}" if ref and f.source in ("ssodnet", "curated") else ledger.SPOKEN[f.source]
 
     out = {"h": inp.h, "h_sigma": round(inp.h_sigma, 3) if inp.h_sigma_stated else None, "occ": inp.occ,
            "dv": next(f.value for f in record.rows["reach"].facts if f.label == "delta-v"),
-           "size": None, "size_rejected": inp.size_rejected is not None, "period": None, "cls": inp.cls,
+           "size": None, "period": None, "cls": inp.cls,
            "cls_error": inp.cls_error, "density": inp.density.value if inp.density else None}
     if inp.size is not None:
         x = inp.size
@@ -74,10 +67,9 @@ def facts(record, m):
                              else f"{x.value:g} m, no error stated, {src(x.fact)}")
     if inp.period is not None:
         f = inp.period.fact
-        shown = f
-        grade = f"U {shown.quality}" if draws.grade_digit(shown.quality) is not None else "no grade on file"
+        grade = f"U {f.quality}" if draws.grade_digit(f.quality) is not None else "no grade on file"
         out["period"] = inp.period.value
-        out["period_words"] = f"{shown.value:g} h, {grade}, {src(shown)}"
+        out["period_words"] = f"{f.value:g} h, {grade}, {src(f)}"
     elif inp.period_unreliable is not None:
         f = inp.period_unreliable
         out["period_words"] = f"{f.value:g} h on file, graded unreliable (U {f.quality}, {src(f)}); it does not decide"

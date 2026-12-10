@@ -183,7 +183,7 @@ Proposed rules from that:
 
 > why does this sentence "Of the X asteroids, Y have nothing..." even exist? Do you commonly see websites with full sentences as headers like this? It's bizarre.
 
-Decided from that, 2026-11-25: no headline sentence anywhere. The front page's numbers are in the legend and the On file counts.
+Decided from that, 2026-11-25: no headline sentence anywhere. The front page's numbers are in the legend.
 
 ## 6. The interface
 
@@ -239,15 +239,13 @@ Decided on 2026-11-24. Adam asked for "the most performant website possible give
 - **Field data.** One small binary file of typed columns, loaded straight into GPU buffers.
 - **Entries.** One pre-rendered HTML page per asteroid. The app fetches the same page to fill its side panel.
 - **Client code.** Plain JavaScript modules and GLSL. No framework, no bundler, no three.js.
-- **State.** The URL, plus browser storage for small conveniences. No accounts.
+- **State.** The URL. No accounts.
 - **Type and style.** Hand-written CSS. B612 Regular for labels and numbers and the system serif for sentences (section 4). *(The serif superseded on 2026-12-01.)*
 - **Generator.** The Python pipeline writes every file. Standard library only.
 
 The pipeline's output is the only thing the app reads. The app does not recompute a probability.
 
-Open:
-
-- Where it is hosted, when it is published.
+- **Host.** A Cloudflare Worker serving the built files at longshot.rocks, deployed by GitHub Actions on every push to master (2026-11-30).
 
 Constraints from the data sources:
 
@@ -276,12 +274,11 @@ Out, and on the roadmap as what a grant could expand or improve (`docs/plan.md`,
 - Our own refit of drift and radiation pressure.
 - An expert read, the permission emails, and a public launch.
 
-Built on 2026-11-25 and rebuilt the same day to the instrument design (`docs/build-report.md`). It runs locally until Adam says to put it on an unlisted address, marked as a prototype.
+Built on 2026-11-25 and rebuilt the same day to the instrument design. Served at longshot.rocks since 2026-11-30.
 
 ## 10. Open decisions
 
 - The name.
-- The host (section 8).
 - A role email address as the contact JPL's interface requires.
 - Whether to write a short paper on the orbit test.
 - What happens if no expert agrees to read the public launch.

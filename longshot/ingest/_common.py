@@ -172,12 +172,6 @@ def too_old_for(edition: str, first_obs: str | None) -> bool:
     return bool(edition and first_obs and first_obs > edition)
 
 
-# The research snapshot (cards, lightcurve database, Spitzer table) was pulled on
-# this date (AGENTS.md, "Read first"). The date is read from the archive's file
-# name when the archive is on disk; this constant is the fallback.
-RESEARCH_SNAPSHOT_FALLBACK = "2026-11-21"
-
-
 def research_retrieved() -> str:
     """The date the research snapshot under config.RESEARCH was pulled.
 
@@ -194,4 +188,4 @@ def research_retrieved() -> str:
         d = iso_date(stamp.read_text(encoding="utf-8").strip())
         if d:
             return d
-    return RESEARCH_SNAPSHOT_FALLBACK
+    raise IngestError(f"{config.DATA}: no research-data-<date>.tar.zst and no dated research/RETRIEVED")

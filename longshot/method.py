@@ -36,7 +36,6 @@ class Method:
     value: dict
     ladder: dict
     ledger: dict
-    path: str
 
 
 def need(table, *path, where: str = "method"):
@@ -195,7 +194,7 @@ def _load(path: str) -> Method:
             raise MethodError(f"method file missing: {file}") from None
     _check(tables)
     return Method(version=tables["priors"]["method"], n_draws=int(tables["value"]["exports"]["min_draws"]),
-                  path=path, **tables)
+                  **tables)
 
 
 def load(method_dir: str | Path | None = None) -> Method:

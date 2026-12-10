@@ -28,10 +28,13 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NHATS = os.path.join(ROOT, "data/snapshots/2026-11-24/nhats.json")
-OLD = os.path.join(ROOT, "data/research/dl/coverage-exact/cards")
-OUT = os.path.join(ROOT, "data/sources/ssodnet/cards")
-JOURNAL = os.path.join(ROOT, "data/sources/ssodnet/journal.jsonl")
+sys.path.insert(0, ROOT)
+from longshot import config  # noqa: E402
+from longshot.ingest.ssodnet import card_file_name  # noqa: E402
+NHATS = config.NHATS_JSON
+OLD = config.SSODNET_CARDS
+OUT = config.SSODNET_LIVE_CARDS
+JOURNAL = config.SSODNET_JOURNAL
 API = "https://ssp.imcce.fr/webservices/ssodnet/api/ssocard/"
 DONE = ("card", "unknown")          # the outcomes that are not asked again
 
@@ -63,15 +66,10 @@ def card_ids(path):
     return ids - {""}
 
 
-def card_name(des):
-    """The file a designation's card is saved to. longshot/ingest/ssodnet.py card_file_name is the same rule."""
-    return re.sub(r"[^A-Za-z0-9_]", "_", des.replace(" ", "_")) + ".json"
-
-
 def save_card(folder, des, body):
     """Write the whole card under a temporary name, then rename it into place."""
-    final = os.path.join(folder, card_name(des))
-    tmp = os.path.join(folder, f".{card_name(des)}.tmp{os.getpid()}")
+    final = os.path.join(folder, card_file_name(des))
+    tmp = os.path.join(folder, f".{card_file_name(des)}.tmp{os.getpid()}")
     with open(tmp, "wb") as fh:
         fh.write(body)
         fh.flush()

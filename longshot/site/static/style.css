@@ -106,7 +106,6 @@ table { border-collapse: collapse; }
 .tbl th, .tbl td { padding: 6px 0 6px var(--s4); text-align: left; vertical-align: baseline; }
 .tbl th:first-child, .tbl td:first-child { padding-left: 0; }
 .tbl thead th { color: var(--ink-2); border-bottom: 1px solid var(--edge); padding-bottom: 8px; vertical-align: bottom; }
-.tbl tbody th { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
 .tbl .num { text-align: right; }
 .tbl tbody tr + tr > * { border-top: 1px solid var(--grid); }
 .tbl.mini { width: auto; min-width: 280px; margin-top: var(--s3); }
@@ -190,7 +189,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 #axes .ax-tag { color: var(--ink); background: var(--ground); border: 1px solid var(--ink); padding: 0 4px; }
 #axes .ax-note { background: var(--ground); padding: 0 2px; }       /* the cut-off's label is apparatus: grey */
 #tip { position: absolute; z-index: 2; pointer-events: none; background: var(--ground); border: 1px solid var(--ink); padding: 4px 8px; font: var(--t-label); }
-#tip .tn, #tip b { display: block; }
 
 /* table view: the same selection as rows, in the plot's box */
 .tview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -215,11 +213,9 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .ftbl .vc { display: inline-flex; align-items: baseline; gap: 6px; }   /* Yes, No, or a chance with the estimate's dot */
 .ftbl .vc .g { align-self: center; margin-right: 0; }
 .ftbl td.mis { min-width: 9ch; }
-.ftbl td.meas { white-space: normal; min-width: 9ch; }
 .ftbl .szc { min-width: 128px; }
 .ftbl .sz { display: inline-flex; align-items: baseline; gap: 6px; }
 .ftbl .sz .g { align-self: center; margin-right: 0; }
-.ftbl .ph { display: none; }
 .ftbl .empty td { color: var(--ink-2); padding: var(--s5) 0; }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--edge); }
 .pager output { font: var(--t-label); color: var(--ink-2); margin-right: auto; }
@@ -240,7 +236,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .isec { display: flex; align-items: flex-end; padding: 0 var(--s3) 5px 0; font: var(--t-label); color: var(--ink-2); border-bottom: 1px solid var(--edge); }
 .isec, .isec-h { justify-content: space-between; }
 .isec-h { display: flex; flex: 1; }
-.isec .n { color: inherit; }
 .ihead { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 .ir { border-bottom: 1px solid var(--grid); }
 .igap { height: 15px; }                                             /* a section's end: half a row before the next heading (app.js SHAVE) */
@@ -261,7 +256,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .named .num { text-align: right; }
 .sel-head { display: flex; justify-content: space-between; align-items: start; gap: var(--s4); padding: var(--s4) 0 var(--s3); }
 .sel-head h2 { font: var(--t-title); color: var(--ink); margin: 0; }
-.sel-head p { font: var(--t-label); color: var(--ink-2); }
 .sel-go { margin-top: var(--s5); }
 .find-msg { font: var(--t-small); color: var(--ink-2); }
 @media (min-width: 900px) { .ctl.find { position: relative; } .find-msg { position: absolute; top: 100%; left: 0; white-space: nowrap; } }
@@ -273,11 +267,9 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .ehead h1 { font: var(--t-title); }
 .ident { display: flex; gap: var(--s5); flex-wrap: wrap; font: var(--t-label); }
 .ident > div { display: flex; gap: var(--s2); }
-.ident dt { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
 .toc-m { display: none; }
 
 .sum { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s6); padding: var(--s5) 0 var(--s6); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
-.rockfig { margin: 0; }
 .rockfig svg { width: 100%; height: auto; display: block; overflow: visible; }
 .rockfig polygon { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .rockfig .halo { stroke: var(--ink); stroke-opacity: 0.16; stroke-width: 6; }      /* the glow: measured */
@@ -293,7 +285,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .sumlist tr:first-child > * { border-top: 0; padding-top: 0; }
 .sumlist th { padding-left: 0; white-space: nowrap; width: 1%; }   /* a name is content, white as its value; units, details and states are grey */
 .sumlist .v { font: var(--t-body); white-space: nowrap; }
-.sumlist .v .g { vertical-align: -1px; }
 .sumlist .d { color: var(--ink-2); width: 100%; }
 .sumlist .s { white-space: nowrap; }
 /* a section's heading: white like the names under it, set apart by its size, the space above it and its rule */
@@ -320,13 +311,11 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .facts .v { text-align: right; }
 .facts .q { color: var(--ink-2); }
 .facts .s { color: var(--ink-2); font: var(--t-small); }
-.facts tr.ptr .v { color: var(--ink-2); }
 .facts .tag { color: var(--ink-2); white-space: nowrap; }        /* "not used": a label word, nothing else */
 .facts + .facts, .timeline + .facts { margin-top: var(--s2); }
 .srcline { font: var(--t-small); color: var(--ink-2); margin-top: var(--s1); }
 .conflict { font: var(--t-label); margin-top: var(--s3); }
 .conflict .k { margin-right: var(--s2); }
-.tbl.sources tbody th { color: var(--ink); }        /* a source's name is content, linked or not */
 
 /* gauges: HTML, so labels stay crisp at every width. A value white; an estimate's band half bright; a bound dashed */
 .gauge { position: relative; height: 52px; margin: var(--s1) 0 var(--s3); }
@@ -359,7 +348,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 
 /* the difficulty steps: one table of step and basis */
 .tbl.ladder tbody th { width: 200px; white-space: nowrap; padding-right: var(--s4); }
-.tbl.ladder td { white-space: normal; }
 
 .value { display: grid; gap: var(--s6); }
 .vblock h3 { margin-bottom: var(--s2); }
@@ -371,10 +359,6 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .tbl.traj { margin-top: var(--s2); }
 .tbl.traj tbody th { padding-right: var(--s6); }
 
-.kv { display: grid; grid-template-columns: 200px minmax(0, 1fr); font: var(--t-label); max-width: 860px; }
-.kv > * { padding: 7px 0; border-top: 1px solid var(--grid); }
-.kv dt { color: var(--ink); }   /* a property's name: content, white (docs/design.md section 4) */
-.kv dd { padding-left: var(--s4); }
 .missions { display: grid; gap: var(--s6); }
 .mission .verdict { display: flex; align-items: baseline; gap: var(--s2); margin: var(--s1) 0 var(--s3); font: var(--t-body); flex-wrap: wrap; }
 .mission .verdict .k { color: var(--ink-2); font: var(--t-label); }
@@ -405,9 +389,7 @@ input[type="search"]:focus-visible { outline: 2px solid var(--ink); outline-offs
 .ogroup { scroll-margin-top: var(--s4); }
 .ogroup + .ogroup { margin-top: var(--s7); }
 h2.tier { font: var(--t-heading); margin-bottom: var(--s3); }
-h2.tier .n { font: inherit; }                                  /* "Observable (1,393)": the count in its brackets, as text */
 .ltbl .rank { color: var(--ink-2); }
-.ltbl .sz .g { margin-right: 6px; }
 .ltbl td.tel { white-space: normal; min-width: 14ch; }
 
 /* the method page: a reference page of tables. Content in the label face at one size, white; a citation in the
@@ -469,7 +451,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .ftbl td.dvc::before { display: none; }
   .ftbl td.dvc::after { content: " km/s"; color: var(--ink-2); white-space: pre; }   /* beside the name, with no label: the unit says what it is */
   .ftbl td.dvc.none::after { content: none; }
-  .ftbl .ph { display: inline; }
 
   /* entries */
   .ehead { padding-top: var(--s5); }
@@ -504,7 +485,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .facts th, .facts td { padding: 0 !important; }
   .facts .r, .facts .s, .facts .q { grid-column: 1 / -1; }
   .facts td:empty { display: none; }
-  .kv { grid-template-columns: 120px minmax(0, 1fr); }
   .sec .tbl thead { display: none; }
   .sec .tbl, .sec .tbl tbody { display: block; }
   .sec .tbl colgroup { display: none; }
@@ -544,9 +524,6 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .ltbl, .ltbl tbody { display: block; }
   .ltbl tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--grid); }
   .ltbl tr > * { border: 0 !important; padding: 0; white-space: normal; }
-  .ltbl td[data-l] { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: var(--s3); text-align: right; }
-  .ltbl td[data-l]::before { content: attr(data-l); color: var(--ink-2); font: var(--t-small); white-space: nowrap; text-align: left; }
-  .ltbl td[data-l]:empty { display: none; }
   /* the observe list's columns, named on each line by position (gen.OBSERVE_COLS) */
   .ltbl.obs td:nth-child(n+3) { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: var(--s3); text-align: right; }
   .ltbl.obs td:nth-child(n+3)::before { color: var(--ink-2); font: var(--t-small); white-space: nowrap; text-align: left; }
@@ -561,6 +538,3 @@ h2.tier .n { font: inherit; }                                  /* "Observable (1
   .ltbl.obs td:nth-child(10)::before { content: "Window closes"; }
   .ltbl.obs td:nth-child(11)::before { content: "Peak brightness (mag)"; }
 }
-
-/* a formula in the reference layer's notation */
-.doc var { font-style: italic; }

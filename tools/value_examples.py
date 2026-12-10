@@ -210,8 +210,7 @@ def round_figure(x, up):
 def _num(x):
     if x >= 100:
         return f"{x:,.0f}"
-    s = f"{x:.2f}".rstrip("0").rstrip(".")
-    return s
+    return f"{x:.2f}".rstrip("0").rstrip(".")
 
 
 _USD_SCALES = ((1e9, " billion"), (1e6, " million"), (1e3, " thousand"))

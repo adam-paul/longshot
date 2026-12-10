@@ -1,10 +1,6 @@
 """The model, in order: draws and priors, missions, observe, value, ladder.
 
     records = model.run(ledger.build())
-
-Each stage is also a function of its own (draws.apply, missions.apply,
-observe.apply, value.apply, ladder.apply), taking and returning records. run
-does the same work but draws once per object and hands the draws to every stage.
 """
 from __future__ import annotations
 
@@ -16,8 +12,7 @@ from longshot.types import ObjectRecord
 STAGES = (draws.apply_one, missions.apply_one, observe.apply_one, value.apply_one, ladder.apply_one)
 
 
-def run_one(record: ObjectRecord, m: Method | None = None) -> ObjectRecord:
-    m = m or method_mod.load()
+def run_one(record: ObjectRecord, m: Method) -> ObjectRecord:
     if record.method != m.version:
         raise method_mod.MethodError(f"record {record.key} is for method {record.method}, the files are {m.version}")
     d = draws.for_record(record, m)

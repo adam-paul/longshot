@@ -128,12 +128,9 @@ def tables():
         prev = tier["max_mag"]
     rows.append([f"fainter than {prev:g}", N["lightcurve"]["fainter"]])
     t["needs_lightcurve"] = md(["Peak magnitude V", "A lightcurve needs"], rows)
-    rows = []
-    prev = None
-    for tier in N["size"]["tiers"]:
-        rows.append([f"up to {tier['max_mag']:g}", tier["label"]])
-        prev = tier["max_mag"]
-    rows.append([f"fainter than {prev:g}", N["size"]["fainter"]])
+    tiers = N["size"]["tiers"]
+    rows = [[f"up to {tier['max_mag']:g}", tier["label"]] for tier in tiers]
+    rows.append([f"fainter than {tiers[-1]['max_mag']:g}", N["size"]["fainter"]])
     t["needs_size"] = md(["Peak magnitude V", "A size or reflectivity needs"], rows)
 
     h2 = lambda x: 0.0 if x <= 0 or x >= 1 else -x * math.log2(x) - (1 - x) * math.log2(1 - x)

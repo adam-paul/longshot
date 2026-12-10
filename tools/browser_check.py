@@ -9,7 +9,7 @@ frame times with every rock on screen, bytes fetched for the first screen, and w
 the marks follow docs/design.md section 4 (the glow on measured rocks only; estimated
 rocks at half brightness, dots that become outlines zoomed in; a size not checked drawn
 as an estimate; no brightness that follows a mission's chance; viable ones filled,
-ruled out faint), the tip, zoom and pan by wheel, drag, buttons, keys and pinch, the
+not viable faint), the tip, zoom and pan by wheel, drag, buttons, keys and pinch, the
 axes, the legend line's counts against the field file read here, the mission filter and
 Max Δv, the readout and its Close, search, the table view (pages, sorting, filters),
 the keyboard, history, touch at phone width, a change of pixel ratio, a lost context, a
@@ -174,9 +174,9 @@ class Browser:
         self.mouse("mousePressed", x, y, button="left", clickCount=1)
         self.mouse("mouseReleased", x, y, button="left", clickCount=1)
 
-    def key(self, key, code=None, vk=0):
+    def key(self, key, code=None, vk=0, modifiers=0):
         for kind in ("keyDown", "keyUp"):
-            self.send("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": code or key, "windowsVirtualKeyCode": vk})
+            self.send("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": code or key, "windowsVirtualKeyCode": vk, "modifiers": modifiers})
 
     def touch(self, kind, *points):
         """kind: touchStart, touchMove or touchEnd. points: (x, y) of each finger still down, in order."""
@@ -235,7 +235,6 @@ FACTS = """(() => {
     buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], dpr: devicePixelRatio,
     n: f.n, shown: f.mask.reduce((a, b) => a + b, 0), turning: f.rot.length,
     total: longshot.manifest.counts.objects, unplaced: (longshot.manifest.unplaced || []).length,
-    shown: +(document.querySelector('#legend li[data-k=shown] .n')?.textContent || 'NaN').replace(/,/g, ''),
     has_field: document.documentElement.classList.contains('has-field'),
   };
 })()"""
@@ -386,7 +385,6 @@ def run(args):
     skipped = report["skipped"] = []
     q = lambda s: json.dumps(s)
 
-    browser = None
     for mode in (["gpu", "software"] if args.gl == "auto" else [args.gl]):
         browser = Browser(args.chrome, GL_FLAGS[mode], (width, height))   # before the server: its threads and fork do not mix
         server, sent = serve(site)
@@ -414,11 +412,10 @@ def run(args):
 
     report["gl_mode"] = "software" if software else "gpu"
     report["webgl2"] = facts
-    first = list(sent)
     report["first_screen"] = {
         "requests": [{"path": p, "status": s, "bytes": b,
                       "gzip": len(gzip.compress((site / local(p)).read_bytes(), 6)) if s == 200 else 0}
-                     for p, s, b in first],
+                     for p, s, b in list(sent)],
     }
     report["first_screen"]["bytes"] = sum(r["bytes"] for r in report["first_screen"]["requests"])
     report["first_screen"]["gzip"] = sum(r["gzip"] for r in report["first_screen"]["requests"])
@@ -428,7 +425,7 @@ def run(args):
     checks["every rock in the draw"] = facts["shown"] == n > 0
     report["draw_calls"] = browser.js(DRAWS)
     checks["every rock in one draw call"] = report["draw_calls"] == [n]
-    checks["the legend line says every rock is shown"] = facts["shown"] == n
+    checks["the legend line says every rock is shown"] = browser.js(SHOWN) == n
 
     # frame times
     idle = browser.js(IDLE)
@@ -474,9 +471,8 @@ def run(args):
             if ok(row[4]):
                 rest += 1                   # no rock: counted apart in every state, never as not viable
         out["loose"] = rest                 # always in the key, 0 when the filters leave none
-        if rest:
-            if table and not m:
-                out["shown"] += rest        # rows of the table, until a mission type leaves them out
+        if table and not m:
+            out["shown"] += rest        # rows of the table, until a mission type leaves them out
         return out
 
     def legend_matches(m="", dv=0.0, table=False):
@@ -839,7 +835,6 @@ def run(args):
     # each row's overall viability: the last cell's value, without the words a screen reader alone hears
     overall = browser.js("[...document.querySelectorAll('#table tbody tr')].map(r => r.cells[r.cells.length - 1].querySelector('.vc')?.lastChild?.textContent)")
     capture = next((m for m in manifest.get("missions", []) if m["id"] == "capture"), {"label": "", "gates": []})
-    report.setdefault("debug", {}).update(listed=listed, want=want, heads=t4["heads"], sort=t4["sort"])
     checks["with a mission type the table lists the viable and the estimated, its conditions, then Overall, likeliest first"] = (
         (want is None or listed == want) and same
         and t4["heads"] == ["Asteroid", "Δv (km/s)", "Diameter (m)", f'{capture["label"]} viability', *(g["short"] for g in capture["gates"]), "Overall"]
@@ -877,8 +872,7 @@ def run(args):
     browser.js("longshot.field.canvas.focus()")
     browser.key("ArrowRight", vk=39)
     first_hot = browser.js("longshot.field.hot")
-    browser.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39, "modifiers": 8})
-    browser.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "ArrowRight", "code": "ArrowRight", "windowsVirtualKeyCode": 39, "modifiers": 8})
+    browser.key("ArrowRight", vk=39, modifiers=8)
     second_hot = browser.js("longshot.field.hot")
     moved_right = browser.js(f"longshot.field.sx({second_hot}) > longshot.field.sx({first_hot})") if min(first_hot, second_hot) >= 0 else False
     checks["arrow keys move between rocks"] = first_hot >= 0 and second_hot >= 0 and second_hot != first_hot and moved_right
@@ -897,8 +891,7 @@ def run(args):
         quiet = browser.js("document.activeElement === longshot.field.canvas") and not browser.js(RING)
         checks["Escape after a click hands the focus back to the chart without a ring round it"] = quiet
     for modifiers in (8, 0):                                           # Shift+Tab off the chart, then Tab back onto it
-        for kind in ("keyDown", "keyUp"):
-            browser.send("Input.dispatchKeyEvent", {"type": kind, "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9, "modifiers": modifiers})
+        browser.key("Tab", vk=9, modifiers=modifiers)
     checks["Tab onto the chart rings it"] = browser.js(RING)
     browser.js("document.activeElement?.blur()")
 
@@ -1188,7 +1181,6 @@ def run(args):
         settle(0.2)
         inks[page] = browser.js(INKS)
         checks[f"{page} shows its data date"] = manifest["data_date"] in browser.js(WORDS)
-    report["inks"] = {state: got for state, got in inks.items()}
     checks["visible text uses two inks only: white for content, #a8a8a8 for apparatus"] = all(not got["bad"] for got in inks.values())
     retired = {state: sorted({m.group(0) for r in RETIRED for m in re.finditer(r, text, re.I)}) for state, text in said.items()}
     report["retired_words"] = {state: words for state, words in retired.items() if words}

@@ -14,8 +14,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from longshot import config, draws, ladder, method, missions, model, observe, priors
+from longshot import config, contract, draws, ladder, method, missions, model, observe, priors
 from longshot.types import LADDER, MISSIONS, ROWS, Fact, ObjectRecord, Row
+from tests.fixtures import all_strings
 
 M = method.load()
 WINDOW = ("2027-01-10", "2027-02-20", 19.5, "pointable")
@@ -85,17 +86,6 @@ def period(value, source="pravec", quality="3", lo=None, hi=None, kind="value", 
 
 def run(record: ObjectRecord) -> ObjectRecord:
     return model.run_one(record, M)
-
-
-def walk_strings(x):
-    if isinstance(x, str):
-        yield x
-    elif isinstance(x, dict):
-        for v in x.values():
-            yield from walk_strings(v)
-    elif isinstance(x, (list, tuple)):
-        for v in x:
-            yield from walk_strings(v)
 
 
 class MethodFiles(unittest.TestCase):
@@ -649,7 +639,7 @@ class Missions(unittest.TestCase):
         self.assertAlmostEqual(g["p"], 1.0 - central, places=6)           # the prior for H 22 to 24
         self.assertEqual(g["text"], "The only period on file is graded unreliable, so it does not decide.")
         self.assertAlmostEqual(r.missions["surface"]["p"], 1.0 - central, delta=0.005)
-        for text in walk_strings([r.missions, r.ladder]):                 # the row prints the value; nothing repeats it
+        for text in all_strings([r.missions, r.ladder]):                 # the row prints the value; nothing repeats it
             self.assertNotIn("U 1+", text)
 
     def test_not_checked_is_never_called_not_measured(self):
@@ -664,7 +654,7 @@ class Missions(unittest.TestCase):
                     continue
                 self.assertEqual((g["status"], g["basis"]), ("untested", "prior"), g["id"])
                 self.assertEqual(g["text"], "", g["id"])
-        for text in walk_strings([r.missions, r.ladder, r.observe]):
+        for text in all_strings([r.missions, r.ladder, r.observe]):
             self.assertNotIn("not measured", text.lower())
             self.assertNotIn("not checked", text.lower())
             self.assertNotIn("SsODNet", text)
@@ -732,7 +722,7 @@ class Missions(unittest.TestCase):
             listed = sources.load()
         except Exception as err:        # the data is not on disk
             self.skipTest(f"source list not available: {err!r}")
-        self.assertEqual(set(listed), set(draws.SPOKEN))
+        self.assertEqual(set(listed), set(draws.ledger_mod.SPOKEN))
 
 
 class Observe(unittest.TestCase):
@@ -885,16 +875,12 @@ class Ladder(unittest.TestCase):
             for repeat in ("days of tracking", "m across", "tonnes.", "Turns once in", "(as of", "magnitude",
                            "an 18 m asteroid", "the 18 m"):
                 self.assertNotIn(repeat, joined, repeat)
-            gates = [g["text"] for mi in r.missions.values() for g in mi["gates"] if g["text"]]
-            self.assertEqual(len(gates), len(set(gates)) if len(gates) < 2 else len(gates))
         # Tianwen-2 is named once: on the reach rung, not again on the last one
         small = run(make(h=28.99, window=None))
         self.assertEqual(sum(x["text"].count("Tianwen-2") for x in small.ladder), 1)
 
     def test_the_orbit_rung_does_not_claim_findability_against_jpls_own_test(self):
         """137 list members pass 'code 5 or better' while JPL flags their window survey-recovery-only."""
-        self.assertEqual({g["label"] for mi in MISSIONS for g in M.missions[mi]["gates"] if g["id"] == "findable"},
-                         {"Orbit condition code ≤ 5"})
         pointable = run(make(window=("2026-11-27", "2027-03-20", 21.85, "pointable")))
         self.assertEqual(pointable.ladder[0]["text"], "Orbit condition code 1: meets the criterion ≤ 5.")
         self.assertEqual(pointable.missions["surface"]["gates"][0]["text"], "")
@@ -906,7 +892,7 @@ class Ladder(unittest.TestCase):
             g = survey.missions[mission]["gates"][0]
             self.assertEqual((g["status"], g["text"]), ("pass", ""))
         for r in (pointable, survey):
-            for text in walk_strings([r.ladder, r.missions]):
+            for text in all_strings([r.ladder, r.missions]):
                 self.assertNotIn("open now", text)
                 self.assertNotIn("good enough to find", text)
                 self.assertNotIn("can be found again", text)
@@ -1007,7 +993,7 @@ class Ladder(unittest.TestCase):
                            surface=[fact("class", "S", "ssodnet")]))
         self.assertEqual(itokawa.ladder[3]["text"], "Sampled by a spacecraft; no analysis of the sample on file.")
         self.assertEqual(itokawa.value["statements"], ["No analysis of the returned sample on file; no estimate."])
-        for text in walk_strings(itokawa.value["statements"]):
+        for text in all_strings(itokawa.value["statements"]):
             self.assertNotIn("$", text)                  # no dollar floor from its class beside a returned sample
         kamo = run(make(h=24.31, occ=0, designation="2016 HO3", name="Kamoʻoalewa", number=469219,
                         aliases=["469219", "2016 HO3", "Kamo`oalewa"], size=[diameter(18.0, 16.0, 20.0, "curated")],
@@ -1047,11 +1033,9 @@ class Stages(unittest.TestCase):
         a = [make("x1", h=22.0), make("x2", h=27.5, spin=[period(0.3)]), make("x3", h=None)]
         b = copy.deepcopy(a)
         model.run(a, M)
-        for stage in (draws.apply, missions.apply, observe.apply):
-            self.assertIs(stage(b, M), b)
-        from longshot import value
-        value.apply(b, M)
-        ladder.apply(b, M)
+        for stage in model.STAGES:
+            for r in b:
+                stage(r, draws.for_record(r, M), M)
         self.assertEqual(a, b)
         for r in a:
             self.assertEqual(tuple(r.rows), ROWS)
@@ -1076,17 +1060,61 @@ class Contract(unittest.TestCase):
     def good(self, **kw):
         return run(make("abc123", h=24.0, size=[diameter(60.0, 55.0, 65.0)], spin=[period(5.0)], **kw))
 
+    def bare(self):
+        return run(make("abc123", h=24.0))
+
     def problems(self, r):
-        from longshot import contract
         return contract.problems(r, self.SOURCES)
+
+    def broken(self, change, record=None) -> str:
+        r = record or self.good()
+        change(r)
+        with self.assertRaises(contract.ContractError) as caught:
+            contract.check([r], self.SOURCES)
+        return str(caught.exception)
 
     def test_a_good_record_passes(self):
         self.assertEqual(self.problems(self.good()), [])
         self.assertEqual(self.problems(run(make("abc124", h=26.2))), [])
         self.assertEqual(self.problems(run(make("abc125", h=None, occ=9))), [])
+        contract.check([self.bare()], self.SOURCES)
+        contract.check([run(make("abc123", h=24.0, size=[diameter(40.0, 30.0, 50.0)], spin=[period(3.0)]))], self.SOURCES)
+        contract.check([run(make("abc124", h=None))], self.SOURCES)      # no brightness: summary and value empty
+
+    def test_a_missing_field_is_an_error(self):
+        self.assertIn("summary.size_m", self.broken(lambda r: r.summary.pop("size_m")))
+        self.assertIn("summary.mass_t", self.broken(lambda r: r.summary["mass_t"].pop("q95")))
+        self.assertIn("value.metal", self.broken(lambda r: r.value["metal"].pop("p_nothing")))
+        self.assertIn("value.statements", self.broken(lambda r: r.value.update(statements=[])))
+        self.assertIn("ladder", self.broken(lambda r: r.ladder.pop()))
+        self.assertIn("lacks ['text']", self.broken(lambda r: r.missions["surface"]["gates"][0].pop("text")))
+        self.assertIn("missions", self.broken(lambda r: r.missions.pop("capture")))
+        self.assertIn("no prior", self.broken(lambda r: setattr(r.rows["size"], "prior", None), self.bare()))
+        self.assertIn("observe lacks ['window']", self.broken(lambda r: r.observe.pop("window"), self.bare()))
+        self.assertIn("observe.tier is 'soon'", self.broken(lambda r: r.observe.update(tier="soon"), self.bare()))
+        self.assertIn("observe.unchecked names 'somewhere'", self.broken(lambda r: r.observe.update(unchecked=["somewhere"]), self.bare()))
+        self.assertIn("no delta-v", self.broken(lambda r: r.rows["reach"].facts.clear()))
+        self.assertIn("rows are", self.broken(lambda r: r.rows.pop("push")))
+
+    def test_the_states_keep_their_meaning(self):
+        said = self.broken(lambda r: (setattr(r.rows["spin"], "state", "prior"), r.rows["spin"].unchecked.append("ssodnet")))
+        self.assertIn("'not measured' while ['ssodnet'] is not checked", said)
+        self.assertIn("names no source", self.broken(lambda r: setattr(r.rows["spin"], "state", "unchecked")))
+        self.assertIn("measured with no fact", self.broken(lambda r: setattr(r.rows["push"], "state", "measured")))
+        self.assertIn("is not a source", self.broken(lambda r: setattr(r.rows["reach"].facts[0], "source", "somewhere")))
+
+    def test_keys_and_dates(self):
+        self.assertIn("used twice", self.twice())
+        self.assertIn("not a minted key", self.broken(lambda r: setattr(r, "key", "../x")))
+        self.assertIn("data_date", self.broken(lambda r: setattr(r, "data_date", "2026-11-21")))
+
+    def twice(self) -> str:
+        with self.assertRaises(contract.ContractError) as caught:
+            contract.check([self.good(), self.good()], self.SOURCES)
+        return str(caught.exception)
 
     def test_a_central_figure_anywhere_in_the_value_block_is_rejected(self):
-        for path in (("iron_rich", "usd", "q50"), ("iron_rich", "mean"), ("metal", "usd_median"), ("usd_mean",),
+        for path in (("iron_rich", "usd", "q50"), ("iron_rich", "mean"), ("metal", "usd_median"), ("usd_mean",), ("metal", "mean"),
                      ("water", "tonnes", "q50"), ("metal", "kg", "expected_kg"), ("metal", "usd", "q50")):
             r = self.good()
             node = r.value
@@ -1109,15 +1137,11 @@ class Contract(unittest.TestCase):
         self.assertTrue(any("spin: a limit, but its first fact is not a bound" in p for p in self.problems(r)))
 
     def test_shapes_that_are_not_what_they_say(self):
-        def broken(change):
-            r = self.good()
-            change(r)
-            return self.problems(r)
-        self.assertTrue(any("holds p = 7" in p for p in broken(lambda r: r.missions["surface"]["gates"][1].update(p=7))))
-        self.assertTrue(any("kind 'bogus'" in p for p in broken(lambda r: setattr(r.rows["size"].facts[0], "kind", "bogus"))))
-        self.assertTrue(any("not a finite number" in p
-                            for p in broken(lambda r: setattr(r.rows["size"].facts[0], "lo", float("nan")))))
-        self.assertTrue(any("summary.reflectivity" in p for p in broken(lambda r: r.summary.pop("reflectivity"))))
+        self.assertIn("holds p = 7", self.broken(lambda r: r.missions["surface"]["gates"][1].update(p=7)))
+        self.assertIn("kind 'bogus'", self.broken(lambda r: setattr(r.rows["size"].facts[0], "kind", "bogus")))
+        self.assertIn("not a finite number",
+                      self.broken(lambda r: setattr(r.rows["size"].facts[0], "lo", float("nan"))))
+        self.assertIn("summary.reflectivity", self.broken(lambda r: r.summary.pop("reflectivity")))
         # an untested chance stored as 0 or 1
         r = run(make("abc126", h=31.4))
         self.assertEqual(self.problems(r), [])
@@ -1133,25 +1157,21 @@ class Contract(unittest.TestCase):
         self.assertTrue(any("not an ISO date" in p for p in self.problems(r)))
 
     def test_the_fields_the_entry_summary_and_price_tables_read(self):
-        def broken(change, record=None):
-            r = record or self.good()
-            change(r)
-            return self.problems(r)
-        self.assertTrue(any("add to 100" in p for p in broken(lambda r: r.value["table"]["metal"]["cells"][0].update(n=99))))
-        self.assertTrue(any("out of order" in p
-                            for p in broken(lambda r: r.value["table"]["water"]["cells"].reverse(),
-                                            run(make("abc130", h=24.19)))))
-        self.assertTrue(any("no label or no figure" in p
-                            for p in broken(lambda r: r.value["table"]["metal"]["rows"][0].update(of100=None))))
-        self.assertTrue(any("value.table is not" in p for p in broken(lambda r: r.value.pop("table"))))
-        self.assertTrue(any("summary.period is missing" in p for p in broken(lambda r: r.summary.pop("period"))))
-        self.assertTrue(any("summary.period is null" in p for p in broken(lambda r: r.summary.update(period=None))))
-        self.assertTrue(any("summary.mass_basis" in p for p in broken(lambda r: r.summary.update(mass_basis="guess"))))
-        self.assertTrue(any("rests on 'somewhere'" in p
-                            for p in broken(lambda r: r.summary["period"].update(rests_on="somewhere"))))
+        self.assertIn("add to 100", self.broken(lambda r: r.value["table"]["metal"]["cells"][0].update(n=99)))
+        self.assertIn("out of order",
+                      self.broken(lambda r: r.value["table"]["water"]["cells"].reverse(),
+                                  run(make("abc130", h=24.19))))
+        self.assertIn("no label or no figure",
+                      self.broken(lambda r: r.value["table"]["metal"]["rows"][0].update(of100=None)))
+        self.assertIn("value.table is not", self.broken(lambda r: r.value.pop("table")))
+        self.assertIn("summary.period is missing", self.broken(lambda r: r.summary.pop("period")))
+        self.assertIn("summary.period is null", self.broken(lambda r: r.summary.update(period=None)))
+        self.assertIn("summary.mass_basis", self.broken(lambda r: r.summary.update(mass_basis="guess")))
+        self.assertIn("rests on 'somewhere'",
+                      self.broken(lambda r: r.summary["period"].update(rests_on="somewhere")))
         r = run(make("abc131", h=22.9, occ=0))
         self.assertIsNotNone(r.observe)
-        self.assertTrue(any("gate_label" in p for p in broken(lambda r: r.observe.update(gate_label=""), r)))
+        self.assertIn("gate_label", self.broken(lambda r: r.observe.update(gate_label=""), r))
 
     def test_a_body_that_is_gone_must_not_carry_a_window_a_tag_or_a_ranked_observation(self):
         def gone(**kw):

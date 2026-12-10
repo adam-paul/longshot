@@ -298,8 +298,7 @@ function suggest() {
 
 // ---- the legend line: what is shown, its two marks, and what is not shown, counted under the filter ----
 
-// One line above the chart or the table (docs/design.md section 8): how many are shown of every reachable asteroid,
-// then each mark's words and its count. Shown is measured plus estimated (plus, in the table, the rows with no
+// The counts under the filter. Shown is measured plus estimated (plus, in the table, the rows with no
 // brightness); the asteroids over Max Δv or not matching the search are the rest of the total.
 function tally() {
   const t = { shown: 0, measured: 0, estimated: 0, viable: 0, chance: 0, not: 0, loose: 0 };
@@ -318,7 +317,6 @@ function legend() {
   const table = S.view === 'table', zoomed = !!field?.zoomed && !table, t = tally(), on = !!S.m;
   if (table && !on) t.shown += t.loose;                                 // the table lists them, with no diameter
   legendBox.innerHTML = legendHtml(t, { table, zoomed, on });
-  legendBox.dataset.z = zoomed ? '1' : '0';
   legendBox.dataset.m = on ? '1' : '0';
 }
 // The legend is a key (docs/design.md section 8): the total, then a line per thing the marks say, each a grey label
@@ -349,7 +347,6 @@ function legendHtml(t, { table, zoomed, on }) {
 
 function view() {
   const table = S.view === 'table';
-  document.documentElement.dataset.view = S.view;
   if (plot) plot.hidden = table;
   if (tableBox) tableBox.hidden = !table;
   if (zoomGroup) zoomGroup.hidden = table;
@@ -619,7 +616,6 @@ function indexItems() {
 const sectionHead = (h, c) => `<span>${h} (<span class="n">${count(c)}</span>)</span><span>${dvHead}</span>`;
 let dvHead = 'Δv (km/s)';
 function buildIndex() {
-  overviewEl ||= readout?.querySelector('.overview');                 // start() keeps it, should a summary be showing
   if (!overviewEl || !keys || ilist) return;
   dvHead = overviewEl.querySelector('thead th.num')?.innerHTML || dvHead;
   const held = overviewEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;

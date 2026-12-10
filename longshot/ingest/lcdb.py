@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import functools
 import re
-import zipfile
 from pathlib import Path
 
 from longshot import config, ids
@@ -23,7 +22,6 @@ SUMMARY = "lc_summary_pub.txt"
 COLS = {
     "number": (0, 7), "name": (10, 40), "desig": (41, 61), "pflag": (143, 144), "period": (145, 158),
     "pdesc": (159, 174), "ampflag": (175, 176), "ampmin": (177, 181), "ampmax": (182, 186), "u": (187, 189),
-    "notes": (190, 195),
 }
 _HEADER_AT = {"NUMBER": 0, "NAME": 10, "DESIG": 41, "PERIOD": 145, "AMIN": 177, "AMAX": 182, "U": 187, "NOTES": 190}
 _GRADE = re.compile(r"^[0-3][+-]?$")
@@ -32,28 +30,10 @@ _MONTHS = {m: i for i, m in enumerate(
 _GENERATED = re.compile(r"GENERATED:\s*([A-Za-z]{3})[a-z]*\s+(\d{1,2}),\s*(\d{4})")
 
 
-def _summary_bytes(folder: Path) -> tuple[bytes, Path]:
-    plain = folder / "x" / SUMMARY
-    if plain.exists():
-        return read_table(plain), plain
-    for z in sorted(folder.glob("*.zip")):
-        try:
-            with zipfile.ZipFile(z) as zf:
-                for name in zf.namelist():
-                    if name.rsplit("/", 1)[-1] == SUMMARY:
-                        raw = zf.read(name)
-                        if not raw.strip():
-                            raise IngestError(f"{z}!{name}: file is empty")
-                        return raw, z
-        except zipfile.BadZipFile as exc:
-            raise IngestError(f"{z}: not a zip file ({exc})") from exc
-    raise IngestError(f"{folder}: no {SUMMARY}, extracted or zipped")
-
-
 def parse(folder: Path | None = None) -> tuple[str, list[dict]]:
-    """(edition date, rows). A row: number, name, desig, pflag, period_h, pdesc, ampmin, ampmax, u, notes, line."""
-    folder = Path(folder or config.LCDB_DIR)
-    raw, path = _summary_bytes(folder)
+    """(edition date, rows). A row: number, name, desig, pflag, period_h, pdesc, ampmin, ampmax, u."""
+    path = Path(folder or config.LCDB_DIR) / "x" / SUMMARY
+    raw = read_table(path)
     lines = raw.decode("latin-1").split("\n")
     edition = None
     start = None
@@ -90,7 +70,7 @@ def parse(folder: Path | None = None) -> tuple[str, list[dict]]:
             "number": int(cell["number"] or 0), "name": cell["name"], "desig": cell["desig"],
             "pflag": cell["pflag"], "period_h": period, "pdesc": cell["pdesc"],
             "ampmin": num(cell["ampmin"]), "ampmax": num(cell["ampmax"]), "ampflag": cell["ampflag"],
-            "u": cell["u"] or None, "notes": cell["notes"], "line": n,
+            "u": cell["u"] or None,
         })
     if not rows:
         raise IngestError(f"{path}: no data lines")

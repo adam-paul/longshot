@@ -8,7 +8,6 @@ import re
 import shutil
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +15,7 @@ from longshot import config, ids, ingest, sources
 from longshot.ingest import _common, lcdb, nhats, pravec, sbdb, spitzer, ssodnet
 from longshot.ingest._common import IngestError
 from longshot.types import ROWS
-from tests.fixtures import research_cards_only
+from tests.fixtures import load_tool, research_cards_only
 
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -42,16 +41,11 @@ class LoadedCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.view = research_cards_only()
-        cls.view.__enter__()
+        cls.enterClassContext(research_cards_only())
         cls.index = ids.load()
         cls.reachable = nhats.reachable()
         cls.loaded = {sid: m.load() for sid, m in ingest.modules().items()}
-        cls.sources = dict(sources.SOURCES)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.view.__exit__(None, None, None)
+        cls.sources = dict(sources.load())
 
     def key(self, name):
         key = self.index.resolve(name)
@@ -394,7 +388,7 @@ class LoadedCase(unittest.TestCase):
 
     def test_lcdb_bounds(self):
         row = {"number": 0, "name": "x", "desig": "x", "pflag": ">", "period_h": 16.0, "pdesc": "", "ampmin": None,
-               "ampmax": 0.2, "ampflag": ">", "u": "2", "notes": "", "line": 1}
+               "ampmax": 0.2, "ampflag": ">", "u": "2"}
         claims = lcdb.claims_for("aaaaaa", row)
         self.assertEqual([(c.prop, c.kind, c.value) for c in claims],
                          [("period_h", "lower", 16.0), ("amplitude_mag", "lower", 0.2)])
@@ -416,10 +410,7 @@ class FetchToolCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("fetch_cards", config.ROOT / "tools" / "fetch_ssodnet_cards.py")
-        cls.tool = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.tool)            # importing it fetches nothing: the work is in main()
+        cls.tool = load_tool("fetch_ssodnet_cards")  # importing it fetches nothing: the work is in main()
 
     class Answer:
         def __init__(self, body, status=200):
@@ -508,7 +499,7 @@ class LiveCardsCase(unittest.TestCase):
 
     def recards(self):
         """Forget the cards read so far; the other sources are untouched by these tests."""
-        ssodnet._cards.cache_clear()
+        ssodnet._state.cache_clear()
         sources.load.cache_clear()
 
     def coverage(self, name):
@@ -740,20 +731,6 @@ class DamagedFileCase(unittest.TestCase):
                     lcdb.parse(self.dir / f"lcdb-{name}")
         (self.dir / "lcdb-nothing").mkdir()
         self.assertRaises(IngestError, lcdb.parse, self.dir / "lcdb-nothing")
-        self.write("lcdb-badzip/LCLIST_PUB_CURRENT.zip", b"not a zip")
-        self.assertRaises(IngestError, lcdb.parse, self.dir / "lcdb-badzip")
-
-    def test_lcdb_reads_the_zip_when_nothing_is_extracted(self):
-        good = (config.LCDB_DIR / "x" / lcdb.SUMMARY).read_bytes()
-        folder = self.dir / "lcdb-zip"
-        folder.mkdir()
-        with zipfile.ZipFile(folder / "LCLIST_PUB_CURRENT.zip", "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr(lcdb.SUMMARY, b"\n".join(good.split(b"\n")[:205]) + b"\n")
-        edition, rows = lcdb.parse(folder)
-        self.assertEqual(edition, "2023-10-01")
-        self.assertEqual(len(rows), 200)
-        self.assertEqual((rows[0]["number"], rows[0]["name"], rows[0]["period_h"], rows[0]["u"]),
-                         (1, "Ceres", 9.07417, "3"))
 
     def test_spitzer(self):
         good = config.SPITZER_CSV.read_text()

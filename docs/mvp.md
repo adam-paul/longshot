@@ -6,7 +6,7 @@ This file fixes the interfaces between the parts so they can be built separately
 
 ```
 uv run python -m longshot build      # data on disk -> build/ and dist/, no network
-uv run python -m longshot serve      # local static server for dist/ on 127.0.0.1:8000; a port may follow
+uv run python -m longshot serve      # local static server for dist/ on 127.0.0.1:8000
 uv run python -m unittest discover -s tests -t .
 uv run python tools/browser_check.py dist      # headless Chromium: checks, frame times, screenshots
 ```
@@ -202,7 +202,6 @@ dist/                     URL         file
 - Nothing turns unasked under software rendering, or where the visitor asks for reduced motion.
 - Search matches a designation, a name or a number. Enter opens the exact match before a partial one. It finds the asteroids with no rock through the manifest's `unplaced`.
 - Look and copy: `DESIGN.md` sections 4 and 5, and the instrument design (`docs/design.md`): white on black, greys only, B612 Regular for everything with a system-font fallback, one weight, no subtitles, no explanatory text where a label and a value do the job.
-- Every page shows the data date in its header; under 900 px, where the header has no room for it, a footer line carries it.
 - The state marks are empty elements (`<i class="g g-measured">`) that `style.css` draws, so a page of thousands of rows carries a class name per mark. On Observe next the phone layout names each column by position in the stylesheet, not by an attribute on every cell.
 - `method.html` prints the method files for a visitor as tables: their values, the range each was chosen from, its basis and its provenance (through `templates.public_text`, which drops any clause that only points into the project). The longer justifications (`caveat`, `not_used`) stay in the method files. It cites a constant only by its `cite` key; `source` is provenance for whoever maintains the method and is never printed. Observing windows are shown as dated facts, never "open now".
 - Every number on an entry names its source. Every threshold and fixed figure an entry prints links to where `method.html` gives its value, what it was chosen from and where it comes from.
@@ -210,14 +209,6 @@ dist/                     URL         file
 ## 7. Method v0.1
 
 Constants live in `method/v0_1/*.toml`, each with where it came from. `docs/method.md` explains them. They are proposals until Adam freezes them.
-
-- **What counts as measured** (`ledger.toml`): the lowest usable period grade, how far two periods may differ, when a newer ungraded period stands beside a graded one, the detection bar for a push, the Spitzer signal-to-noise bar, the fixed-table rule, the values found to be wrong, the bodies that are gone.
-- **Size from brightness**: the reflectivity spread measured by Spitzer for near-Earth asteroids below 2 au, tied to class in the joint draw.
-- **Spin from brightness**: the chance of turning faster than 2.2 hours, 1 hour and 10 minutes, by brightness band.
-- **Class from brightness**: shares of S/Q, C, X and other, with the spread between surveys. A measured class is taken as wrong in a share of the draws: 21% when it comes from colours, 12.5% otherwise.
-- **Mission types**: surface mining, and capture of a whole asteroid. Each is a set of gates on orbit quality, size and spin, with thresholds from cited sources, and the two-sigma rule of section 4.
-- **Value**: conservative, as ranges, the chance of nothing first, for what is in the rock before any cost. The verify files list corrections to apply first.
-- **Ladder**: five rungs; the last uses fixed, dated words for what has been done.
 
 ## 8. Done when
 
@@ -227,30 +218,3 @@ Constants live in `method/v0_1/*.toml`, each with where it came from. `docs/meth
 - Every number on a page traces to a source or a script output.
 - A row a source could not be checked for never shows as "not measured", and no page names the source.
 - Every page shows its data date.
-
-## 9. Changes made at integration (2026-11-25)
-
-What changed in this file after the parts were built, and why.
-
-- **Section 2.** `model.py`, `contract.py` and `shape.py` added. `model.py` existed and was not listed. `contract.py` is new: the generator reads leniently, so the build checks every record first. `shape.py` is new: the entry's rock and the field's rock were two different outlines for the same asteroid.
-- **Section 3.** SsODNet cards come from two folders, and a build uses what is there. The second folder was filled after the contract was written.
-- **Section 4.** `Fact.used` added: three parts were telling counted facts from uncounted ones by position and by grade strings. Prior shapes for the spin and surface rows, and the extra keys of `summary`, `observe` and `value`, written down as built. The "not checked, never not measured" rule extended to the model's sentences; the ladder's last rung broke it for 2,404 asteroids and now says "not checked", naming the source.
-- **Section 5.** Column alignment, the `state` bit order, relative file names and the no-size case written down as built. `n` is not the number of pages: 6 asteroids have no `H`, so no size, and are not placed. The licence rule wins over "the measured value" for sizes from SsODNet and Spitzer.
-- **Section 6.** `field.<hash>.js` and `list.<hash>.js` added to `static/`. The summary is no longer hidden when the field runs: hiding it removed every link from the front page. The entry heading leads with the name.
-
-**For the instrument design (2026-11-25).** The redesign's entry summary, price tables, table view and readout read these, so no page types a figure by hand. The mockup's `build.py` (now in `data/archive/cleanup-2026-11-25.tar.zst`) typed the price rows (its `VALUE` dict) and split the ladder's last rung on a phrase; both are now in the record.
-
-- **Section 4.** `value.table`: the 100 cells and the rows of both price tables, and the notes the rows do not say, from `value.metal`, `value.iron_rich` and `value.water` with the statements' own rounding; its words in `value.toml [table]`. `summary.period`: the period the spin row rests on, as an entry may print it (Apophis: the lightcurve database's 30.56 h, shown as JPL's matching 30.56 h). `summary.mass_basis`. `observe.label`, `mission_label`, `gate_label`, `gate_p`. The ladder's `brought_back` rung carries `parts`, its two amounts (grams; kilograms or tonnes), each with the state's word. `contract.py` checks all of them.
-- **Section 5.** `pct_surface`, `pct_capture` and `named` added (15 columns; 21,675 bytes more, 4,062 gzipped). `unplaced` rows carry the delta-v. The readout's named list and typical unmeasured asteroid come from `export.readout`, passed to the generator as `assets["readout"]`; the typical one is picked by a stated rule, which picks 2026 HT.
-- **Section 6.** Rewritten for the instrument design. The four mission lists and `list.js` are gone: the table view replaces them. The front page's strip, table view and readout; the entry's summary list; B612 in `static/fonts/`; the marks, the glow and zoom in the field; the URL keys. The summary that hid behind the field (`with-field`) is gone: the readout carries the named asteroids and the counts.
-
-## 10. Changes made after the review (2026-11-25)
-
-A review of the first build raised 108 findings. What they changed in this file.
-
-- **Section 1.** Draws are seeded by brightness where nothing is measured: equal inputs gave different price tags. The build refuses a `--dist` it could damage.
-- **Section 3.** `curated` added: 2022 OB5's period and class and Kamoʻoalewa's size and period were in no database on disk. The fixed-table rule added: over 500 spin rows read "not measured" for asteroids found after the lightcurve database's 2023 release. The `inference` rule tightened: a lightcurve-database value printed wherever another source agreed with it, grade and all.
-- **Section 4.** `Fact.note`, `Claim.snr`, `gone`, `observe.tier`, `observe.unchecked`, `value.sample`, `summary.size_open_m` and `settle_note` added. A stated range is one sigma and is treated as such: it had been read as the whole range, and decided gates it should not have. An untested chance is never 0 or 1. A gate's text may be empty: each fact was being said three to five times on an entry. The "not measured" rule now covers the rock's caption.
-- **Section 5.** The field file went from 20 columns to 12: nine were never read. `size_open` added, so the tip does not print a range from brightness beside the word "measured". `seed` is 16 bits. The keys file carries numbers, and the manifest lists the asteroids with no rock.
-- **Section 6.** Each mission list is split in two; one table of 7,231 rows was 1.67 MB. The keys file is no longer preloaded. `with-field` replaces `has-field` as the class the compact summary hangs on: the page shifted when the field started. Rocks in the field are glyphs: drawn to scale, all but 23 of them were dots at home. Line style follows the size row alone: it had followed the better of size and spin.
-- **Section 7.** `ledger.toml` added; `ledger.py` had held four thresholds of its own.

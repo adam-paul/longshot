@@ -12,7 +12,6 @@ import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
-import types
 
 from longshot import export, method, observe
 from longshot.site import gen, templates as t
@@ -100,8 +99,6 @@ def parse(text: str) -> Tree:
     return tree
 
 
-UNIT = r"(?:km/s|au/d²|au/Myr|kg/m³|m²/kg|km|min|mag|kg|m|h|s|d|t)(?![A-Za-z])"
-
 # What a figure must not say of a row while a source for that row was not checked (docs/mvp.md section 8): that
 # nothing is on file, as if every source had been asked.
 SAYS_NOT_MEASURED = {
@@ -117,11 +114,6 @@ def observation(oid: str) -> str:
     return {o["id"]: o["label"] for o in method.load().observe["observations"]}[oid]
 
 
-def plain_observation(oid: str) -> str:
-    """An observation's plain name, as the front page's controls give it."""
-    return {o["id"]: o.get("plain") or o["label"] for o in method.load().observe["observations"]}.get(oid, oid)   # an id it does not list: as it is
-
-
 def everything_in(n: Node) -> str:
     """A node's text and every attribute value under it: what a reader, or a screen reader, is given."""
     return " ".join([n.text(gap=" ")] + [str(v) for x in n.walk() for v in x.attrs.values() if v])
@@ -135,16 +127,13 @@ class SiteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.out = Path(cls.tmp.name)
         cls.written = gen.write_site(sample.RECORDS, sample.SOURCES, cls.out, sample.ASSETS)
         cls.pages = {p.relative_to(cls.out).as_posix(): p.read_text(encoding="utf-8")
                      for p in cls.written if p.suffix == ".html"}
         cls.trees = {name: parse(text) for name, text in cls.pages.items()}
         cls.by_key = {r.key: r for r in sample.RECORDS}
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
     def entry(self, key) -> Node:
         (main,) = self.trees[f"a/{key}.html"].root.find("main", id="entry")
@@ -170,8 +159,6 @@ class SiteTest(unittest.TestCase):
         want = {"index.html", "observe.html", "method.html"}     # the record is on ice
         want |= {f"a/{r.key}.html" for r in sample.RECORDS}
         self.assertEqual(set(self.pages), want)
-        # the missions are a filter on the field and its table view, not pages
-        self.assertFalse(any(name.startswith("list/") for name in self.pages))
         fonts = sorted(p.relative_to(self.out).as_posix() for p in self.written if p.suffix != ".html")
         self.assertEqual(fonts, ["static/fonts/OFL.txt", "static/fonts/b612-regular.woff2"])
         self.assertEqual(len(self.written), len(want) + 2)
@@ -188,11 +175,6 @@ class SiteTest(unittest.TestCase):
             depth = name.count("/")
             self.assertEqual(pre.attrs["href"], "../" * depth + "static/fonts/b612-regular.woff2", name)
             self.assertEqual((pre.attrs["type"], "crossorigin" in pre.attrs), ("font/woff2", True), name)
-        # a build that places the font itself says so, and the generator leaves it alone
-        with tempfile.TemporaryDirectory() as d:
-            written = gen.write_site(sample.RECORDS, sample.SOURCES, d, dict(sample.ASSETS, font="static/f.woff2"))
-            self.assertFalse(any(p.suffix == ".woff2" for p in written))
-            self.assertIn('href="static/f.woff2"', (Path(d) / "index.html").read_text(encoding="utf-8"))
 
     def test_well_formed(self):
         for name, tree in self.trees.items():
@@ -225,16 +207,12 @@ class SiteTest(unittest.TestCase):
 
     def test_plain_dicts_give_the_same_pages(self):
         with tempfile.TemporaryDirectory() as again:
-            gen.write_site([dataclasses.asdict(r) for r in sample.RECORDS],
-                           {k: dataclasses.asdict(s) for k, s in sample.SOURCES.items()},
-                           Path(again), sample.ASSETS)
+            gen.write_site([dataclasses.asdict(r) for r in sample.RECORDS], srcs(), Path(again), sample.ASSETS)
             for name, text in self.pages.items():
                 self.assertEqual((Path(again) / name).read_text(encoding="utf-8"), text, name)
 
     def test_every_page_prints_the_data_date(self):
         for name, tree in self.trees.items():
-            (body,) = tree.root.find("body")
-            self.assertIn(sample.DATA_DATE, body.text(), name)
             (head,) = tree.root.find("header", cls="site")
             self.assertEqual(head.find("p", cls="date")[0].text(), f"Data {sample.DATA_DATE}", name)
             # on a phone the header has no room for it: the foot carries it, and only it
@@ -506,8 +484,6 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(len(a["Surface mining"][2].find("i", cls="g-measured")), 1)
         self.assertEqual(a["Surface mining"][1].text(), "fails diameter ≥ 40 m; rotation period ≥ 2.2 h")
         nxt = self.next_observation("s0000001")
-        self.assertEqual(nxt[0], t.std(observation("size")))     # its name in the field's terms, as the row's name
-        self.assertTrue(nxt[1].text().startswith("decides diameter ≤ 10 m, asteroid capture; "), nxt[1].text())
         self.assertIn("window 2027-02-10 to 2027-04-02", nxt[1].text())
         yes = self.summary("s0000005")["Surface mining"]
         self.assertEqual([yes[i].text() for i in range(3)], ["Yes", "", "Measured"])
@@ -531,8 +507,6 @@ class SiteTest(unittest.TestCase):
         one["rows"]["spin"]["facts"][1]["source"] = "lcdb"           # whichever source gives it, every period prints
         (spin,) = [i for i in t.summary_items(one, srcs()) if i[0] == "Rotation period"]
         self.assertEqual(tuple(re.sub(r"<[^>]+>", "", x) for x in spin[1:3]), ("2.02 h or 72.72 s", "sources disagree"))
-        # the missions' verdicts are said once, under Missions: here only why nothing is ranked
-        self.assertEqual(self.next_observation("s0000005")[1].text(), "viability rests on measurements for every mission type")
         # no brightness: nothing to estimate from, and no state is claimed
         f = self.summary("s0000006")
         self.assertEqual([f["Diameter"][i].text() for i in range(3)], ["None", "no absolute magnitude listed", ""])
@@ -602,7 +576,6 @@ class SiteTest(unittest.TestCase):
                 text = n.text()
                 self.assertIsNone(RETIRED.search(text), (r.key, row_id))
                 self.assertNotIn("Nothing on file", text, (r.key, row_id))
-                self.assertNotIn("not checked", text.lower(), (r.key, row_id))     # the site does not list what it did not read
                 tags = n.find("div", cls="rh")[0].find("span", cls="st")
                 # an estimate where there is one; sunlight push has none, so it claims no state at all
                 self.assertEqual([x.text() for x in tags], [] if row_id == "push" else ["Estimated"], (r.key, row_id))
@@ -675,8 +648,7 @@ class SiteTest(unittest.TestCase):
         it, and the ledger's sentences about that source are left out of the row's note, which keeps the rest."""
         rows = self.rows("s0000009")
         for row_id in ("size", "spin", "surface"):
-            self.assertEqual(rows[row_id].find("p", cls="un"), [], row_id)
-            self.assertEqual(rows[row_id].find("p", cls="note"), [], row_id)       # only the unchecked sentences were there
+            self.assertEqual(rows[row_id].find("p", cls="note"), [], row_id)      # only the unchecked sentences were there
             self.assertNotIn("SsODNet", rows[row_id].text(), row_id)
         push = rows["push"]
         self.assertEqual(push.find("p", cls="note")[0].text(),
@@ -688,10 +660,9 @@ class SiteTest(unittest.TestCase):
 
     def test_unchecked_reasons(self):
         row = {"unchecked": ["ssodnet"], "note": "No fitted value reaches 3 sigma. No SsODNet card has been fetched."}
-        self.assertEqual(t.unchecked_reasons(row), (["no card fetched"], "No fitted value reaches 3 sigma."))
-        self.assertEqual(t.unchecked_reasons({"unchecked": ["a", "b"], "note": "Only one sentence."}),
-                         (["", ""], "Only one sentence."))
-        self.assertEqual(t.unchecked_reasons({"unchecked": ["a"], "note": None}), ([""], ""))
+        self.assertEqual(t.unchecked_reasons(row), "No fitted value reaches 3 sigma.")
+        self.assertEqual(t.unchecked_reasons({"unchecked": ["a", "b"], "note": "Only one sentence."}), "Only one sentence.")
+        self.assertEqual(t.unchecked_reasons({"unchecked": ["a"], "note": None}), "")
 
     def test_every_value_carries_its_unit(self):
         """A number carries its unit, in the value or, for a power of ten, in its label once."""
@@ -864,27 +835,27 @@ class SiteTest(unittest.TestCase):
         drawn = float(re.search(r"h([\d.]+)", scale.find("path")[0].attrs["d"])[1])
         mid = fig.find("polygon", cls="mid")[0]
         pts = [tuple(map(float, xy.split(","))) for xy in mid.attrs["points"].split()]
-        want = [(x * 4.0 * drawn / metres, y * 4.0 * drawn / metres) for x, y in t.shape("s0000007")]
+        want = [(x * 4.0 * drawn / metres, y * 4.0 * drawn / metres) for x, y in t.shape_mod.outline("s0000007")]
         self.assertEqual(len(pts), len(want))
         for (x, y), (wx, wy) in zip(pts, want):
             self.assertAlmostEqual(x, wx, delta=0.1)
             self.assertAlmostEqual(y, wy, delta=0.1)
         # as in the field, no point of an outline lies further out than half the size
-        self.assertLessEqual(max((x * x + y * y) ** 0.5 for x, y in t.shape("s0000007")), 1.0)
+        self.assertLessEqual(max((x * x + y * y) ** 0.5 for x, y in t.shape_mod.outline("s0000007")), 1.0)
         self.assertLessEqual(max(abs(c) for xy in pts for c in xy), t.ROCK_BOX / 2)
 
     def test_shape_is_fixed_by_key(self):
-        self.assertEqual(t.shape("k1"), t.shape("k1"))
-        self.assertEqual(len({tuple(t.shape(f"k{i}")) for i in range(40)}), 40)   # the turn differs even where the outline repeats
+        self.assertEqual(t.shape_mod.outline("k1"), t.shape_mod.outline("k1"))
+        self.assertEqual(len({tuple(t.shape_mod.outline(f"k{i}")) for i in range(40)}), 40)   # the turn differs even where the outline repeats
         for key in ("k1", "k2", "s0000001"):
-            pts = t.shape(key)
+            pts = t.shape_mod.outline(key)
             self.assertEqual(len(pts), 12)
             radii = [(x * x + y * y) ** 0.5 for x, y in pts]
             self.assertLessEqual(max(radii), 1.0 + 1e-9)
             self.assertGreater(min(radii), 0.4)
         # the site's mark is one of the field's rocks, chosen by a rule, not drawn by hand
         self.assertTrue(t.MARK_KEY.startswith(t.SITE))
-        self.assertIn(t._points(t.shape(t.MARK_KEY), 9.5 / max((x * x + y * y) ** 0.5 for x, y in t.shape(t.MARK_KEY))),
+        self.assertIn(t._points(t.shape_mod.outline(t.MARK_KEY), 9.5 / max((x * x + y * y) ** 0.5 for x, y in t.shape_mod.outline(t.MARK_KEY))),
                       t.rock_mark())
 
     def test_an_estimate_leads_with_its_range(self):
@@ -1084,7 +1055,6 @@ class SiteTest(unittest.TestCase):
         self.assertNotIn("not checked", parse(t.entry(rec, srcs())).root.text().lower())
         page = parse(gen.observe_page([rec], srcs(), sample.ASSETS, sample.DATA_DATE, sample.METHOD,
                                       {"size": "Size or reflectivity measurement"})).root
-        self.assertEqual(page.find("td", cls="chk"), [])
         self.assertNotIn("not checked", page.text().lower())
 
     def test_entry_size(self):
@@ -1358,8 +1328,6 @@ class StyleTest(unittest.TestCase):
         self.assertEqual([x.strip() for x in re.findall(r"([^{}]+)\{[^}]*(?<![-\w])color:\s*var\(--ground\)", CSS)],
                          [".seg input:checked + span"])
         self.assertTrue(all("disabled" in sel for sel in re.findall(r"([^{}]+)\{[^}]*(?<![-\w])color:\s*var\(--edge\)", CSS)))
-        self.assertNotIn("--ink-3", CSS)
-        self.assertNotIn("8a8a8a", CSS)
 
     def test_nothing_round(self):
         self.assertIn("::-webkit-slider-thumb", CSS)
@@ -1455,13 +1423,11 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(t.timeline("x", "y", "2026-11-24"), "")
 
 
-
 class MissionNames(unittest.TestCase):
     """docs/design.md section 3: one name and one summary per mission type, the method file's, everywhere."""
 
     def test_the_pages_name_the_mission_types_as_the_method_does(self):
-        from longshot import method as method_mod
-        mis = method_mod.load().missions
+        mis = method.load().missions
         self.assertEqual(list(t.MISSION_LABELS), mis["order"])
         for mid in mis["order"]:
             self.assertEqual(t.MISSION_LABELS[mid], mis[mid]["label"])

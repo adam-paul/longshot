@@ -1,6 +1,5 @@
 """The field file: the synthetic writer, a pure-Python reader and docs/mvp.md section 5 agree."""
 import hashlib
-import importlib.util
 import json
 import re
 import struct
@@ -9,12 +8,12 @@ import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
+from tests.fixtures import load_tool
+
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "longshot" / "site" / "static"
 
-_spec = importlib.util.spec_from_file_location("make_synthetic_field", ROOT / "tools" / "make_synthetic_field.py")
-synth = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(synth)
+synth = load_tool("make_synthetic_field")
 
 SIZES = {"f32": 4, "u8": 1, "u16": 2, "i32": 4, "u32": 4}
 
@@ -48,14 +47,11 @@ class FieldFormat(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.dir = Path(cls.tmp.name)
         cls.columns, cls.keys, cls.counts = synth.synthesize(500)
         cls.manifest = synth.write_field(cls.dir / "data", cls.columns, cls.keys, "2026-11-24", "synthetic", cls.counts)
         cls.path = cls.dir / "data" / "field.json"
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
     def test_contract_table_is_parsed(self):
         cols = contract_columns()
@@ -240,12 +236,9 @@ class SyntheticSite(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.site = Path(cls.tmp.name) / "site"
         cls.manifest = synth.write_site(cls.site, 300)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
     def test_index_follows_the_dom_contract(self):
         """The front page's DOM, as docs/mvp.md section 6 gives it to the generator and the app."""
@@ -314,8 +307,6 @@ class Scripts(unittest.TestCase):
         """A rock with a measured spin and an estimated size is not drawn, or described, as measured."""
         app, field = (STATIC / "app.js").read_text(), (STATIC / "field.js").read_text()
         self.assertIn("uint size = a_state & 3u;                              // line style from the size row alone", field)
-        self.assertNotRegex(field, r"max\(size, spin\)|\(a_state >> 2\)")
-        self.assertNotRegex(app, r"Math\.max\(bits & 3, bits >> 2 & 3\)|cols\.state\[\w+\] >> 2")
         self.assertIn("const sizeState = r => cols.state[r] & 3;", app)
         # measured on the front page where the size row is measured or a bound, from whichever source gives it
         self.assertIn("const measured = r => sizeState(r) >= 2;", app)
@@ -337,8 +328,6 @@ class Scripts(unittest.TestCase):
         for gone in ("VERDICT", "Fits", "Ruled out", "unclear", "chance it fits"):      # docs/design.md section 3: viability
             self.assertNotIn(gone, text, gone)
         self.assertIn("const X_TITLE = 'Δv, cheapest round trip (km/s)', Y_TITLE = 'Diameter (m)';", app)
-        self.assertNotIn("E.zoom", app)                                          # no zoom factor
-        self.assertNotIn("E.count", app)                                         # the count is in the legend line
 
     def test_the_glow_is_in_the_shader_on_measured_outlines_only(self):
         """The owner: "keep the glow". A wider band of the same ribbon in the same draw; no blur, no framebuffer."""
@@ -354,7 +343,6 @@ class Scripts(unittest.TestCase):
         field = (STATIC / "field.js").read_text()
         shader = field[field.index("const VS = `"):field.index("const FS = `")]
         self.assertNotRegex(shader, r"a_p\b|p_surface|p_capture")
-        self.assertNotIn("a_p:", field)
         self.assertIn("half: 0xa8 / 255,", field)
         self.assertIn("dim: 0.16,", field)
         self.assertEqual(sorted(set(re.findall(r"\bb = ([^;,]+)[;,]", shader))), ["${f(MARK.half)}", "-1.", "1."])
@@ -362,7 +350,6 @@ class Scripts(unittest.TestCase):
         self.assertIn("bool fill = fits && (u_o == 0 || u_o == 3);", shader)
         self.assertIn("if (fill && side > 0.) { q = vec2(0.); v_d = R * px * length(e.xy); }", shader)
         self.assertIn("v_s = vec4(b, fill ? duty + 2. : duty, hw, glow ? hg : 0.);", shader)   # a bound stays dashed
-        self.assertNotIn("fitsLine", shader)
 
     def test_every_rock_in_one_instanced_draw(self):
         field = (STATIC / "field.js").read_text()

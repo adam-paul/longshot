@@ -23,7 +23,7 @@ def reset() -> None:
     sources.load.cache_clear()
     nhats._keyed.cache_clear()
     sbdb._table.cache_clear()
-    ssodnet._cards.cache_clear()
+    ssodnet._state.cache_clear()
     pravec._rows.cache_clear()
     lcdb._parsed.cache_clear()
     spitzer._rows.cache_clear()

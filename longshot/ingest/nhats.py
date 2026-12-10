@@ -11,7 +11,7 @@ import functools
 from pathlib import Path
 
 from longshot import config, ids
-from longshot.ingest._common import IngestError, date_cell, iso_date, num, number, read_json, text
+from longshot.ingest._common import IngestError, date_cell, num, number, read_json, text
 from longshot.types import Claim, Coverage, Source
 
 SOURCE_ID = "jpl-nhats"
@@ -121,12 +121,6 @@ def claims_for(key: str, r: dict) -> list[Claim]:
             note="only a survey could find it again" if flag == "S" else None)
     else:
         add("next_window", NO_WINDOW, ref=as_of)
-    # Goldstone only: the Arecibo entries are dead (the telescope collapsed in 2020).
-    radar = iso_date(r.get("radar_obs_g"))
-    if radar:
-        snr = num(r.get("radar_snr_g"))
-        add("radar_goldstone_date", radar, "date", ref=as_of,
-            note=f"signal-to-noise {snr:g}" if snr is not None else None)
     return out
 
 

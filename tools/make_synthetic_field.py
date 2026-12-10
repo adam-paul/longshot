@@ -46,7 +46,6 @@ MISSIONS = ("surface", "capture")
 mission_columns = lambda ids: tuple((f"{k}_{mid}", "u8") for mid in ids for k in ("p", "status", "pct"))
 ALL = COLUMNS + mission_columns(MISSIONS)
 TYPES = {"f32": ("f", 4), "u8": ("B", 1), "u16": ("H", 2), "i32": ("i", 4), "u32": ("I", 4)}
-STATE_ROWS = ("size", "spin", "surface", "push")      # two bits each, size in the low bits
 UNCHECKED, PRIOR, LIMIT, MEASURED = 0, 1, 2, 3
 FAIL, UNTESTED, PASS = 0, 1, 2
 
@@ -405,8 +404,7 @@ def write_site(out, n, seed="longshot-synthetic", entries=2, align=4):
             spin=f"{period / 3600:.3g} h" if period else "estimated",
             other=other[0], other_des=html.escape(other[1])))
         links.append(f'<li><a href="a/{key}.html">{html.escape(des)}</a><span>{cols["dv"][i]:.3f} km/s</span></li>')
-    (out / "index.html").write_text(INDEX.format(n=f"{n:,}", total=f"{n + len(loose):,}", data_date=manifest["data_date"],
-                                                 links="".join(links), GLYPH_CSS=GLYPH_CSS))
+    (out / "index.html").write_text(INDEX.format(data_date=manifest["data_date"], links="".join(links), GLYPH_CSS=GLYPH_CSS))
     (out / "static").mkdir()
     for script in sorted(STATIC.glob("*.js")):
         shutil.copy(script, out / "static" / script.name)

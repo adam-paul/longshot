@@ -74,15 +74,6 @@ def inverse_table(p, x, u: float) -> float:
     return x[-1]
 
 
-def pv_bin(edges, pv: float) -> int:
-    """Reflectivity bin of priors.toml [reflectivity.link]: bin i holds edges[i-1] <= pv < edges[i]."""
-    return sum(1 for e in edges if pv >= e)
-
-
-def size_m(m: Method, h: float, pv: float) -> float:
-    return m.priors["size"]["coefficient_m"] * 10 ** (-h / 5.0) / math.sqrt(pv)
-
-
 def implied_reflectivity(m: Method, h: float, d_m: float) -> float:
     return (m.priors["size"]["coefficient_m"] * 10 ** (-h / 5.0) / d_m) ** 2
 
@@ -108,7 +99,6 @@ class Tables:
         nd = NormalDist()
         self.z = [nd.inv_cdf(u) for u in self.u]
         self.coef = pri["size"]["coefficient_m"]
-        self.default_sigma = pri["h_uncertainty"]["default_sigma"]
         refl = pri["reflectivity"]
         self.edges = list(refl["link"]["edges"])
         self.pv_all = [inverse_table(refl["p"], refl["pv"], u) for u in self.u]
@@ -120,7 +110,6 @@ class Tables:
         self.class_raw: dict[str, list[dict[str, float]]] = {}
         self.class_central: dict[str, dict[str, float]] = {}
         self.spin_cat: dict[str, list[int]] = {}
-        self.spin_central: dict[str, tuple[float, ...]] = {}
         for band in pri["bands"]["ids"]:
             weights = pri["class"]["bands"][band]["joint_weight"]
             cum = []
@@ -137,7 +126,6 @@ class Tables:
                 cum.append(tuple(row))
             self.class_cum[band] = cum
             central = tuple(pri["spin"]["bands"][band][s]["central"] for s in pri["spin"]["ids"])
-            self.spin_central[band] = central
             # central is (under 2.2 h, under 1 h, under 10 min); a slice u is in category sum(u >= c)
             self.spin_cat[band] = [sum(1 for c in central if u >= c) for u in self.u]
 
@@ -240,15 +228,12 @@ def summary(m: Method, d) -> dict:
     return out
 
 
-def fill(record: ObjectRecord, d, m: Method) -> ObjectRecord:
+def fill(record: ObjectRecord, d, m: Method) -> None:
     """Row priors for rows in state prior or unchecked, and record.summary. d is None for an object with no H."""
     rows = record.rows
     if d is None:
         record.summary = {}
-        for name in ("size", "spin", "surface"):
-            if rows[name].state in ("prior", "unchecked"):
-                rows[name].prior = None
-        return record
+        return
     inp = d.inputs
     s = summary(m, d)
     record.summary = s
@@ -265,4 +250,3 @@ def fill(record: ObjectRecord, d, m: Method) -> ObjectRecord:
     if rows["surface"].state in ("prior", "unchecked"):
         rows["surface"].prior = {**s["reflectivity"], "unit": "", "shares": dict(s["class"]),
                                  "basis": surface_basis(m, inp)}
-    return record
