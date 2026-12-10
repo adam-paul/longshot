@@ -12,8 +12,6 @@ surface that were not checked. Sizes from a source that is not open come three
 ways: with no open size on the record (B), with JPL's own diameter (E), and with
 the range from brightness the field file carries (G).
 """
-from __future__ import annotations
-
 from longshot import export
 from longshot.types import Fact, ObjectRecord, Row, Source
 

@@ -217,7 +217,6 @@ class JointDraws(unittest.TestCase):
         self.assertEqual(priors.band_of(M, 19.99), "under_20")
         self.assertEqual(priors.band_of(M, 20.0), "20_22")
         self.assertEqual(priors.band_of(M, 28.0), "28_up")
-        self.assertIsNone(priors.band_of(M, None))
 
     def test_h_sigma_comes_from_the_h_fact_or_the_default(self):
         self.assertEqual(draws.inputs(make(h=25.0), M).h_sigma, M.priors["h_uncertainty"]["default_sigma"])
@@ -643,8 +642,7 @@ class Missions(unittest.TestCase):
             self.assertNotIn("U 1+", text)
 
     def test_not_checked_is_never_called_not_measured(self):
-        """A source not checked is named once, in its row (docs/design.md section 3). The gates and the ladder
-        rest on the estimate: they never say "not measured", and they do not name the source again."""
+        """The gates and the ladder rest on the estimate: they never say "not measured", and they name no source."""
         r = run(make(h=25.0, unchecked={"size": ["ssodnet", "spitzer"], "spin": ["ssodnet"]}))
         self.assertEqual(r.rows["size"].unchecked, ["ssodnet", "spitzer"])     # the row keeps the sources
         self.assertEqual(r.rows["spin"].unchecked, ["ssodnet"])
@@ -658,7 +656,7 @@ class Missions(unittest.TestCase):
             self.assertNotIn("not measured", text.lower())
             self.assertNotIn("not checked", text.lower())
             self.assertNotIn("SsODNet", text)
-        self.assertEqual(r.observe["unchecked"], ["ssodnet"])                 # the entry can say where to look first
+        self.assertEqual(r.observe["unchecked"], ["ssodnet"])                 # in the data only
         self.assertIn("estimated", r.ladder[2]["text"])
         # with every source checked the gates say the same: nothing the row does not
         checked = run(make(h=25.0))
@@ -934,7 +932,7 @@ class Ladder(unittest.TestCase):
         self.assertNotIn("under 100 m", r.ladder[1]["text"])
         limit = run(make(h=24.0, size=[diameter(30.0, kind="upper")])).ladder[2]
         self.assertEqual(limit["status"], "prior")
-        # a surface source not checked: the surface row names it; the rung says what the estimate rests on
+        # a surface source not checked: the rung says what the estimate rests on
         unchecked = run(make(h=24.0, unchecked={"surface": ["ssodnet", "spitzer"]})).ladder[3]["text"]
         self.assertEqual(unchecked, "Estimated from H alone.")
         # a measured size with no class or reflectivity: the estimate rests on the size, not on brightness

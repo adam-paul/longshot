@@ -161,10 +161,6 @@ class Inputs:
     period_bound_ignored: bool = False
 
     @property
-    def size_measured(self) -> bool:
-        return self.size is not None
-
-    @property
     def nothing_measured(self) -> bool:
         """Only brightness went into the rock: its size, class, reflectivity, density and mass. A period or a
         limit on one changes the spin column alone, so it does not make the rock's draws its own."""

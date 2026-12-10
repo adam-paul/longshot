@@ -5,10 +5,10 @@ import re
 import struct
 import tempfile
 import unittest
-from html.parser import HTMLParser
 from pathlib import Path
 
 from tests.fixtures import load_tool
+from tests.test_site import parse
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "longshot" / "site" / "static"
@@ -32,15 +32,6 @@ def contract_columns():
 
 def f32(v):
     return struct.unpack("<f", struct.pack("<f", v))[0]
-
-
-class Tags(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.seen = []
-
-    def handle_starttag(self, tag, attrs):
-        self.seen.append((tag, dict(attrs)))
 
 
 class FieldFormat(unittest.TestCase):
@@ -242,16 +233,15 @@ class SyntheticSite(unittest.TestCase):
 
     def test_index_follows_the_dom_contract(self):
         """The front page's DOM, as docs/mvp.md section 6 gives it to the generator and the app."""
-        page = Tags()
-        page.feed((self.site / "index.html").read_text())
-        by_id = {a.get("id"): (tag, a) for tag, a in page.seen if a.get("id")}
+        seen = [(n.tag, n.attrs) for n in parse((self.site / "index.html").read_text()).root.walk()]
+        by_id = {a.get("id"): (tag, a) for tag, a in seen if a.get("id")}
         for ident, tag in (("controls", "form"), ("legend", "div"), ("plot", "figure"), ("field", "canvas"), ("axes", "div"),
                            ("tip", "div"), ("table", "section"), ("readout", "aside")):
             self.assertEqual(by_id[ident][0], tag, ident)
         self.assertIn("hidden", by_id["tip"][1])
         self.assertIn("hidden", by_id["table"][1])
         named = {}
-        for tag, a in page.seen:
+        for tag, a in seen:
             if a.get("name"):
                 named.setdefault((tag, a["name"]), []).append(a)
         self.assertEqual([a["value"] for a in named[("input", "view")]], ["chart", "table"])
@@ -262,7 +252,7 @@ class SyntheticSite(unittest.TestCase):
         self.assertIn(("output", "dv-value"), named)
         for out in ("count", "zoom"):                                   # docs/design.md section 8: the count joins the legend line; no zoom factor
             self.assertNotIn(("output", out), named)
-        zoom = [a for tag, a in page.seen if tag == "button" and a.get("name", "").startswith("zoom-")]
+        zoom = [a for tag, a in seen if tag == "button" and a.get("name", "").startswith("zoom-")]
         self.assertEqual(len(zoom), 3)
         self.assertEqual(named[("meta", "field-manifest")][0]["content"], "data/field.json")
         self.assertTrue((self.site / "data" / "field.json").exists())
@@ -273,11 +263,10 @@ class SyntheticSite(unittest.TestCase):
         self.assertEqual(pages, sorted(f"{k[0]}.html" for k in keys[:2] + self.manifest["unplaced"]))
         self.assertEqual(self.manifest["counts"]["not_placed"], len(self.manifest["unplaced"]))
         for key, designation in (k[:2] for k in keys[:2] + self.manifest["unplaced"]):
-            page = Tags()
             text = (self.site / "a" / f"{key}.html").read_text()
-            page.feed(text)
-            self.assertIn(("main", "entry"), [(tag, a.get("id")) for tag, a in page.seen])
-            self.assertIn(("section", "summary"), [(tag, a.get("id")) for tag, a in page.seen])     # what the readout lifts
+            seen = [(n.tag, n.attrs) for n in parse(text).root.walk()]
+            self.assertIn(("main", "entry"), [(tag, a.get("id")) for tag, a in seen])
+            self.assertIn(("section", "summary"), [(tag, a.get("id")) for tag, a in seen])     # what the readout lifts
             self.assertIn(designation, text)
 
     def test_site_field_passes_the_check(self):

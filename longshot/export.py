@@ -1,6 +1,6 @@
 """Records -> build/records.jsonl, and the field file, its manifest and the keys file (docs/mvp.md section 5).
 
-    assets = export.write(records)        # {"records", "field_manifest", "field", "keys"}
+    assets = export.write(records, build_dir, dist_dir)        # {"records", "field_manifest", "field", "keys"}
 
 The field file holds the columns the first screen draws with, from any source
 (every source is cited on the method page):
@@ -80,9 +80,8 @@ def _write_bytes(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def write_records(records: list[ObjectRecord], path: Path | None = None) -> Path:
+def write_records(records: list[ObjectRecord], path: Path) -> Path:
     """One ObjectRecord per line, sorted by key."""
-    path = Path(path or config.BUILD / "records.jsonl")
     lines = [dumps(r) + "\n" for r in sorted(records, key=lambda r: r.key)]
     _write_bytes(path, "".join(lines).encode("utf-8"))
     return path
@@ -94,14 +93,11 @@ def from_plain(raw: dict) -> ObjectRecord:
     return ObjectRecord(**{**raw, "rows": rows})
 
 
-def read_records(path: Path | None = None) -> list[ObjectRecord]:
+def read_records(path: Path | str) -> list[ObjectRecord]:
     """records.jsonl or ledger.jsonl back into ObjectRecords."""
-    path = Path(path or config.BUILD / "records.jsonl")
     out = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            if not line.strip():
-                continue
             out.append(from_plain(json.loads(line)))
     return out
 
@@ -299,9 +295,8 @@ def counts(records: list[ObjectRecord], placed: list[ObjectRecord], columns: dic
     }
 
 
-def write_field(records: list[ObjectRecord], data_dir: Path | None = None, m: Method | None = None) -> dict:
+def write_field(records: list[ObjectRecord], data_dir: Path, m: Method | None = None) -> dict:
     """Write field.<hash>.bin, keys.<hash>.json and field.json into data_dir; return the manifest."""
-    data_dir = Path(data_dir or config.DIST / "data")
     m = m or method_mod.load()
     spec = field_columns(m)
     ordered = sorted(records, key=lambda r: r.key)
@@ -333,17 +328,14 @@ def write_field(records: list[ObjectRecord], data_dir: Path | None = None, m: Me
         # Not drawn (no size to place them by), but they have pages: search must still find them.
         "unplaced": unplaced,
     }
-    data_dir.mkdir(parents=True, exist_ok=True)
     _write_bytes(data_dir / field_name, blob)
     _write_bytes(data_dir / keys_name, keys_bytes)
     _write_bytes(data_dir / "field.json", (json.dumps(manifest, indent=1) + "\n").encode("utf-8"))
     return manifest
 
 
-def write(records: list[ObjectRecord], build_dir: Path | None = None, dist_dir: Path | None = None) -> dict:
+def write(records: list[ObjectRecord], build_dir: Path, dist_dir: Path) -> dict:
     """Stage 8. Returns the asset URLs, relative to the site root, and the path of records.jsonl."""
-    build_dir = Path(build_dir or config.BUILD)
-    dist_dir = Path(dist_dir or config.DIST)
     records_path = write_records(records, build_dir / "records.jsonl")
     manifest = write_field(records, dist_dir / "data")
     return {

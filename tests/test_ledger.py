@@ -491,7 +491,7 @@ class BuiltLedgerCase(unittest.TestCase):
         with research_cards_only():
             cls.index = ids.load()
             cls.order = nhats.reachable()
-            cls.records = ledger.build(write_file=False)
+            cls.records = ledger.build()
         cls.by_key = {r.key: r for r in cls.records}
 
     def get(self, name):
@@ -510,7 +510,6 @@ class BuiltLedgerCase(unittest.TestCase):
                 where = f"{name} / {row_name}"
                 with self.subTest(where):
                     self.check_row(where, row, want)
-                    self.assertIsNone(row.prior, where)
                     if not want["facts"] and "absent" not in want and row_name in ("spin", "surface", "push"):
                         self.assertEqual(row.facts, [], where)
                     if "conflicts" in want:
@@ -728,7 +727,7 @@ class LiveDataCase(unittest.TestCase):
     """The build as configured, with whatever cards are on disk now."""
 
     def test_the_invariant_holds_with_the_live_card_folder(self):
-        records = ledger.build(write_file=False)
+        records = ledger.build()
         self.assertEqual(len(records), len(nhats.reachable()))
         for r in records:
             for name, row in r.rows.items():

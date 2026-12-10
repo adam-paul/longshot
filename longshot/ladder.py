@@ -10,9 +10,8 @@ A rung says what the rows do not (DESIGN.md section 5): what the rotation period
 means for loose material, what the answer rests on, how the asteroid compares
 with those spacecraft have reached. It does not print again the orbit code's
 window, the trip, the size and mass, the period, or the price tag's sentences,
-nor the site-wide record of what has flown (Method, Sample-return precedents). A source that was not checked is named once, in its row;
-a rung that rests on that row says the value is estimated (docs/design.md
-section 3), never "not measured", and does not name the source again.
+nor the site-wide record of what has flown (Method, Sample-return precedents).
+A rung that rests on a row a source was not checked for says the value is estimated (docs/design.md section 3), never "not measured".
 """
 from __future__ import annotations
 

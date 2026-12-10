@@ -133,7 +133,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     build_dir.mkdir(parents=True, exist_ok=True)
     dist_dir.mkdir(parents=True, exist_ok=True)
 
-    records = ledger.build(write_file=False)
+    records = ledger.build()
     if not records:
         raise BuildError("the reachable list is empty")
     ledger.write(records, build_dir / "ledger.jsonl")

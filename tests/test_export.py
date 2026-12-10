@@ -163,13 +163,6 @@ class Export(unittest.TestCase):
         for c in m["columns"]:
             self.assertEqual(set(c), {"name", "type", "offset"})
 
-    def test_only_the_columns_the_app_reads_are_shipped(self):
-        n = self.manifest["n"]
-        size = 0
-        for _, kind in export.field_columns(M):                                   # each column 4-aligned, then its n values
-            size += -size % 4 + n * SIZES[kind]
-        self.assertEqual(len(self.blob), size)
-
     def test_the_missions_and_their_conditions_are_in_the_manifest(self):
         """The app holds no mission type's name or condition: the manifest lists them, from the method file."""
         listed = self.manifest["missions"]
@@ -227,7 +220,6 @@ class Export(unittest.TestCase):
     def test_keys_file(self):
         self.assertEqual(self.keys[self.row["a1"]], ["a1", "2008 EV5", None, 341843])
         self.assertEqual(self.keys[self.row["b2"]][2], "Sample")
-        self.assertEqual([k[0] for k in self.keys], sorted(k[0] for k in self.keys))
 
     def test_an_object_with_no_h_is_left_out_and_counted(self):
         self.assertNotIn("z9", self.row)

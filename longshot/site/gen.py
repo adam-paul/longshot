@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 from longshot import method as method_mod
 from longshot import observe as observe_mod
+from longshot import priors as priors_mod
 from longshot.ingest import nhats as nhats_mod
 
 from . import routes
@@ -452,18 +453,6 @@ def _uncertainty(recs, tables) -> str:
 NOT_CRITERIA = {"delta_v": "Δv", "class": "taxonomic class", "tumbling": "tumbling", "spin": "rotation period"}
 
 
-def _density_extremes(m) -> tuple:
-    found = []
-    def walk(tbl):
-        if isinstance(tbl, dict):
-            if t.is_num(tbl.get("lo")) and t.is_num(tbl.get("hi")):
-                found.append((tbl["lo"], tbl["hi"]))
-            for sub in tbl.values():
-                walk(sub)
-    walk(m.priors.get("density") or {})
-    return (min(lo for lo, _ in found), max(hi for _, hi in found)) if found else (None, None)
-
-
 def _missions(m) -> str:
     mis, out = m.missions, []
     for mid in mis["order"]:
@@ -493,7 +482,7 @@ def _rules(m) -> str:
     decide = rules.get("decide") or {}
     sigma, factor = decide.get("sigma"), decide.get("no_range_factor")
     grade = (m.ledger.get("period") or {}).get("min_grade")
-    lo, hi = _density_extremes(m)
+    lo, hi = priors_mod.density_ends(m)
     low_albedo = (rules.get("size") or {}).get("min_implied_reflectivity")
     rows = []
     rows.append(["A measurement decides", f"When it clears the threshold by {t.num(sigma)}σ of its stated "

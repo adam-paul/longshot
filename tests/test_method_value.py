@@ -580,7 +580,7 @@ class LadderShape(unittest.TestCase):
             self.assertEqual(a[1], b[0])
         self.assertGreater(spans[-1][1], 1e6)
         self.assertEqual({s["row"] for s in states}, set(types.STATES))
-        # "not checked" is named once, in the spin row; the rung calls the spin estimated, never "not measured"
+        # the rung calls the spin estimated, never "not measured" or "not checked"
         by_row = {s["row"]: s for s in states if s["row"] != "measured"}
         self.assertTrue(by_row["unchecked"]["text"].startswith("Rotation period estimated"))
         self.assertNotIn("not measured", by_row["unchecked"]["text"].lower())
@@ -646,10 +646,8 @@ class LadderFacts(unittest.TestCase):
         printed = " ".join(printed_ladder_text())
         for banned in ("trying now", "since 2012", "$8.4 million a gram", "$8 million a gram", "declared lost",
                        "should apply", "method exists", "the project leader's figure", "largest mass any capture study",
-                       "moved to 2027", "$1.4 billion for"):
+                       "moved to 2027", "$1.4 billion for", "Under way", "under way"):
             self.assertNotIn(banned, printed, banned)
-        for banned in ("Under way", "under way"):
-            self.assertNotIn(banned, printed)
         self.assertIn("'designed on paper since 2012' is not carried", text)
         # tonnes were proposed in the 1990s (not "designed on paper since 2012"): Method's proposals table says so
         self.assertIn("proposed in 1997 and 1998", self.fact("sonter_1998")["statement"])

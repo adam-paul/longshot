@@ -672,12 +672,6 @@ class DamagedFileCase(unittest.TestCase):
                     nhats.parse(self.write(f"nhats-{name}.json", body))
         self.assertRaises(IngestError, nhats.parse, self.dir / "missing.json")
 
-    def test_nhats_damage_reaches_load(self):
-        with mock.patch.object(config, "NHATS_JSON", self.write("nhats.json", "")):
-            ingest.reset()
-            with self.assertRaises(IngestError):
-                nhats.load()
-
     def test_sbdb(self):
         good = _common.read_json(config.SBDB_JSON)
         cases = {
@@ -754,13 +748,12 @@ class DamagedFileCase(unittest.TestCase):
         (hollow / "x").mkdir(parents=True)
         shutil.copy(empty, hollow / "x" / lcdb.SUMMARY)
         for attr, value, module in (("PRAVEC_TXT", empty, pravec), ("SPITZER_CSV", empty, spitzer),
-                                    ("LCDB_DIR", hollow, lcdb)):
+                                    ("LCDB_DIR", hollow, lcdb), ("NHATS_JSON", empty, nhats)):
             with self.subTest(attr):
                 with mock.patch.object(config, attr, value):
                     ingest.reset()
                     with self.assertRaises(IngestError):
                         module.load()
-        ingest.reset()
 
 
 if __name__ == "__main__":

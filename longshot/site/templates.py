@@ -637,16 +637,13 @@ def size_of(rec: dict, sources: dict) -> dict | None:
 
     The row's state decides. Measured: the first diameter value (the ledger puts the
     adopted one first). Limit: the first bound. Otherwise the
-    summary's quantiles, then the row's prior. None when nothing gives a size.
+    summary's quantiles. None when nothing gives a size.
     """
     state, found = _size_facts(rec, sources)
     if found:
         return _from_fact(found[0], state)
     q = (rec.get("summary") or {}).get("size_m") or {}
-    if is_num(q.get("q50")):
-        return _from_quantiles(q, 1.0)
-    q = rec["rows"].get("size", {}).get("prior") or {}
-    return _from_quantiles(q, _metres(q))
+    return _from_quantiles(q, 1.0)
 
 
 def used(f: dict) -> bool:
@@ -1797,7 +1794,6 @@ def header(depth: int, data_date: str, current: str = "") -> str:
 def footer(depth: int, data_date: str, method: str) -> str:
     """The data date where a phone's header has no room for it. The header carries it everywhere else."""
     return f'<footer class="site-foot"><p>Data {date(data_date)}</p></footer>\n'
-
 
 
 def page(*, title: str, body: str, kind: str, depth: int, assets: dict, data_date: str,

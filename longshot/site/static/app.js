@@ -102,7 +102,6 @@ async function start() {
   const gl = canvas && glContext(canvas);
   if (gl) {
     field = new Field(canvas, gl, cols, n, { view: drawAxes, hover, pick: i => i >= 0 ? keys && select(keys[i][0], false) : S.a && select('', false) });
-    document.documentElement.classList.add('has-field');
   } else {
     note('This browser has no WebGL2, so the chart is not drawn. The table lists every asteroid.');
     for (const c of E.view instanceof RadioNodeList ? E.view : [E.view]) if (c?.value === 'chart') c.disabled = true;

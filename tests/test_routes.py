@@ -3,8 +3,6 @@
 The local server answers as the host does, so a link checked locally works live.
 Run: uv run python -m unittest tests.test_routes
 """
-from __future__ import annotations
-
 import functools
 import http.client
 import http.server

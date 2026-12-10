@@ -56,10 +56,8 @@ def share(count: int, n: int) -> float:
 # --------------------------------------------------------------------------
 # the tables
 
-def band_of(m: Method, h: float | None) -> str | None:
+def band_of(m: Method, h: float) -> str:
     """The id of the brightness band holding h: band i holds edges[i-1] <= H < edges[i]."""
-    if h is None:
-        return None
     ids, edges = m.priors["bands"]["ids"], m.priors["bands"]["edges"]
     return ids[sum(1 for e in edges if h >= e)]
 

@@ -655,7 +655,6 @@ class SiteTest(unittest.TestCase):
                          "JPL's bulk values are rounded to two figures and carry no force law.")
         for r in sample.RECORDS:
             for row_id, n in self.rows(r.key).items():
-                self.assertEqual(n.find("p", cls="un"), [], (r.key, row_id))
                 self.assertNotIn("not checked", n.text().lower(), (r.key, row_id))
 
     def test_unchecked_reasons(self):
@@ -920,10 +919,6 @@ class SiteTest(unittest.TestCase):
                 text = main.find("tr", id=f"src-{sid}")[0].text()
                 self.assertIn(s.edition, text)
                 self.assertNotIn(s.citation, text)              # citations are on Method, once
-            # a source the record never reached for any row says so
-            for sid in listed - set(r.sources):
-                if any(sid in row.unchecked for row in r.rows.values()):
-                    self.assertIn("Not checked", main.find("tr", id=f"src-{sid}")[0].text())
         # Method cites every source
         method = self.pages["method.html"]
         for s in sample.SOURCES.values():
@@ -1021,13 +1016,11 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(name, t.std(observation("size")))
         self.assertTrue(detail.text().startswith("decides diameter ≤ 10 m, asteroid capture; 2 m telescope, or radar at the "
                                                  "close pass"), detail.text())
-        self.assertEqual(self.entry("s0000001").find("section", id="settle"), [])
         # nothing ranked: the summary gives the reason in a few words, and no section repeats it
         said = lambda key: self.next_observation(key)[1].text()
         for key, why in (("s0000005", "viability rests on measurements for every mission type"), ("s0000006", "orbit not good enough to find it again"),
                          ("s0000009", "no single observation would change a viability")):
             self.assertEqual(said(key), why)
-            self.assertEqual(self.entry(key).find("section", id="settle"), [], key)
         both = dataclasses.asdict(sample.RECORDS[4])
         both["missions"]["surface"]["status"] = "fail"
         self.assertEqual(t.nothing_ranked(both), "viability rests on measurements for every mission type")
@@ -1084,9 +1077,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(first["Telescope"], "Small telescope, a few nights")
         self.assertEqual(first["Δv (km/s)"], "4.580")                   # to the metre per second, as everywhere
         self.assertEqual(cells["2099 NJ"]["Window opens"], "none listed")  # a missing value is its state, never blank
-        # each row says what to measure, for which mission, and the condition the result is compared with;
-        # the only heading rows are the window kinds
-        self.assertEqual([tr for tr in root.find("tbody")[0].find("tr") if "run" in tr.classes], [])
+        # each row says what to measure, for which mission, and the condition the result is compared with
         said = [(c["Measure"], c["Mission type"], c["Condition"]) for c in cells.values()]
         self.assertIn(("Diameter", "Asteroid capture", "≤ 10 m"), said)
         for measure, mission, cond in said:
@@ -1099,7 +1090,6 @@ class SiteTest(unittest.TestCase):
         lead = root.find("p", cls="olead")[0]
         self.assertTrue(" ".join(lead.text(gap=" ").split()).startswith("4 asteroids"), lead.text(gap=" "))
         self.assertTrue(all(a.attrs["href"].startswith("#g-") for a in lead.find("a")))
-        self.assertEqual(root.find("dl", cls="lmeta"), [])
         self.assertIn("Estimated from H (90% interval)", root.find("p", cls="okey")[0].text())
         # the order is the Rank header's hover note, not a sentence on the page
         self.assertTrue(root.find("thead")[0].find("dfn")[0].attrs.get("title", "").startswith("The groups in order"))

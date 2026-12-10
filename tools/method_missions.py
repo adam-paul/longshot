@@ -30,7 +30,7 @@ P_TOLERANCE = 0.005          # a recorded chance may differ from the derived one
 def build_records():
     """The ledger for the whole list, from files that do not change: the research snapshot of cards alone."""
     with research_cards_only():
-        return ledger.build(write_file=False)
+        return ledger.build()
 
 
 def with_preset(m, mission, gate_id, value):

@@ -573,7 +573,7 @@ def block(key: str, d, m: Method, sample: dict | None = None) -> dict:
     if d is None or d.n == 0:
         return {}
     inp = d.inputs
-    size_measured = inp.size_measured
+    size_measured = inp.size is not None
     # seeded as the draws were: by brightness alone when nothing else is known, so equal inputs print equal figures
     ex = summarise(m, d.joint(), size_measured, draws_mod.seed(d.seed_key or key, m, "value"))
     out = {"metal": ex["metal"], "iron_rich": ex["iron_rich"], "water": ex["water"]}

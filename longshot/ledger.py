@@ -1,6 +1,6 @@
 """Claims and coverage -> the six rows of every reachable asteroid.
 
-    records = ledger.build()                 # list[ObjectRecord], also writes build/ledger.jsonl
+    records = ledger.build()                 # list[ObjectRecord]
 
 The rows are filled; summary, missions, observe, value and ladder are left
 empty for the model code, and every row's `prior` is None.
@@ -104,7 +104,6 @@ class KnownBad:
     prop: str
     value: float
     why: str            # one sentence for the row's note
-    evidence: str       # where the research says so
 
 
 @dataclasses.dataclass(frozen=True)
@@ -139,7 +138,7 @@ def _rules_for(m) -> Rules:
         tolerance=float(led["period"]["tolerance"]), detection_sigma=float(led["push"]["detection_sigma"]),
         push_counts=tuple(led["push"]["counts"]), spitzer_min_snr=float(led["spitzer"]["min_snr"]),
         max_reflectivity=float(led["reflectivity"]["max"]), fixed_tables=tuple(led["fixed_tables"]["sources"]),
-        known_bad=tuple(KnownBad(b["designation"], b["prop"], float(b["value"]), b["why"], b["source"])
+        known_bad=tuple(KnownBad(b["designation"], b["prop"], float(b["value"]), b["why"])
                         for b in led["known_bad"]),
         gone=tuple(Gone(g["designation"], g["date"], g["text"], g["source"]) for g in led["gone"]),
     )
@@ -715,9 +714,8 @@ def dumps(record: ObjectRecord) -> str:
     return json.dumps(dataclasses.asdict(record), ensure_ascii=False, separators=(",", ":"))
 
 
-def write(records: list[ObjectRecord], path: Path | None = None) -> Path:
+def write(records: list[ObjectRecord], path: Path) -> Path:
     """One ObjectRecord per line. Written whole, then moved into place."""
-    path = Path(path or config.BUILD / "ledger.jsonl")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".tmp{os.getpid()}")
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
@@ -727,7 +725,7 @@ def write(records: list[ObjectRecord], path: Path | None = None) -> Path:
     return path
 
 
-def build(write_file: bool = True) -> list[ObjectRecord]:
+def build() -> list[ObjectRecord]:
     """The ledger for the reachable population, numbered objects first, then by designation."""
     from longshot.ingest import nhats
     index = ids.load()
@@ -735,8 +733,6 @@ def build(write_file: bool = True) -> list[ObjectRecord]:
     table_editions = editions()
     records = [build_record(index.identity(key), claims.get(key, []), coverage.get(key, {}), table_editions)
                for key in nhats.reachable()]
-    if write_file:
-        write(records)
     return records
 
 

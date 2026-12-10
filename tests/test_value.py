@@ -8,8 +8,6 @@ Run: uv run python -m unittest tests.test_value
                  200,000 draws and seed, and within the stated tolerance at 20,000 draws
   record         the block a record carries, and that no mean, median or middle quantile is in it
 """
-from __future__ import annotations
-
 import math
 import unittest
 

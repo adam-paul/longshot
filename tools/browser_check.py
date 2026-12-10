@@ -235,7 +235,6 @@ FACTS = """(() => {
     buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], dpr: devicePixelRatio,
     n: f.n, shown: f.mask.reduce((a, b) => a + b, 0), turning: f.rot.length,
     total: longshot.manifest.counts.objects, unplaced: (longshot.manifest.unplaced || []).length,
-    has_field: document.documentElement.classList.contains('has-field'),
   };
 })()"""
 
@@ -421,7 +420,6 @@ def run(args):
     report["first_screen"]["gzip"] = sum(r["gzip"] for r in report["first_screen"]["requests"])
     n, total = facts["n"], facts["total"]
     checks["webgl2 context"] = "WebGL 2" in facts["version"]
-    checks["the page is marked once the field runs"] = facts["has_field"]
     checks["every rock in the draw"] = facts["shown"] == n > 0
     report["draw_calls"] = browser.js(DRAWS)
     checks["every rock in one draw call"] = report["draw_calls"] == [n]
@@ -1199,11 +1197,11 @@ def run(args):
     browser.send("Page.navigate", {"url": base})
     started = browser.until("!!window.longshot", 30)
     nameless = report["keys_blocked"] = browser.js("""(() => { const q = document.querySelector('#controls').elements.q;
-        return { has_field: document.documentElement.classList.contains('has-field'), canvas: !document.querySelector('#field').hidden,
+        return { canvas: !document.querySelector('#field').hidden,
                  disabled: q.disabled, placeholder: q.placeholder }; })()""") if started else {}
     nameless["tip"] = browser.js(TIP % 0) if started else ""
     checks["without the keys file the chart stays and the search box says the names are missing"] = (
-        started and nameless["has_field"] and nameless["canvas"] and nameless["disabled"]
+        started and nameless["canvas"] and nameless["disabled"]
         and "not loaded" in nameless["placeholder"] and "km/s" in nameless["tip"])
     browser.send("Network.setBlockedURLs", {"urls": []})
 
