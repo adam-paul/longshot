@@ -13,6 +13,7 @@ in the registry, never from the designation.
 """
 from __future__ import annotations
 
+import fcntl  # the lock keeps two builds from minting at once
 import functools
 import hashlib
 import json
@@ -23,11 +24,6 @@ from pathlib import Path
 
 from longshot import config
 from longshot.ingest._common import IngestError, read_json, text
-
-try:  # POSIX only; the lock keeps two builds from minting at once
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None
 
 KEY_RE = re.compile(r"^[a-z][a-z0-9]{5}$")
 _LETTERS = "abcdefghijklmnopqrstuvwxyz"
@@ -93,14 +89,6 @@ def _parse_registry(body: str, path: Path) -> list[dict]:
     return entries
 
 
-def read_registry(path: Path | None = None) -> list[dict]:
-    """The registry as a list of {key, designation, minted}, in file order."""
-    path = Path(path or config.KEYS)
-    if not path.exists():
-        return []
-    return _parse_registry(path.read_text(encoding="utf-8"), path)
-
-
 def _registry_line(key: str, designation: str, minted: str) -> str:
     return json.dumps({"key": key, "designation": designation, "minted": minted}, ensure_ascii=False) + "\n"
 
@@ -113,8 +101,7 @@ def _mint(path: Path, wanted: list[tuple[str, tuple[str, ...]]], minted: str) ->
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+", encoding="utf-8", newline="\n") as fh:
-        if fcntl is not None:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
         try:
             fh.seek(0)
             body = fh.read()
@@ -155,8 +142,7 @@ def _mint(path: Path, wanted: list[tuple[str, tuple[str, ...]]], minted: str) ->
                 fh.write("".join(lines))
                 fh.flush()
         finally:
-            if fcntl is not None:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
     return out
 
 
@@ -329,9 +315,6 @@ class Index:
     def __len__(self) -> int:
         return len(self._by_key)
 
-    def keys(self) -> list[str]:
-        return list(self._by_key)
-
     def identity(self, key: str) -> Identity:
         return self._by_key[key]
 
@@ -403,7 +386,6 @@ class Index:
 def build_index(
     sbdb_path: Path | None = None,
     registry_path: Path | None = None,
-    nhats_path: Path | None = None,
     minted: str | None = None,
 ) -> Index:
     """Read JPL's table, mint keys for anything new, and build the resolver."""
@@ -431,10 +413,8 @@ def build_index(
         parsed.append(p)
 
     # The reachable list may name an object JPL's table lacks; it still gets a key.
-    if nhats_path is None and sbdb_path == Path(config.SBDB_JSON):
-        nhats_path = config.NHATS_JSON
-    if nhats_path is not None and Path(nhats_path).exists():
-        listing = read_json(Path(nhats_path))
+    if sbdb_path == Path(config.SBDB_JSON) and Path(config.NHATS_JSON).exists():
+        listing = read_json(Path(config.NHATS_JSON))
         for r in (listing.get("data") or []) if isinstance(listing, dict) else []:
             des = text(r.get("des")) if isinstance(r, dict) else None
             if des and des not in seen:
@@ -470,11 +450,3 @@ def build_index(
 def load() -> Index:
     """The index for the configured snapshot and registry, built once per process."""
     return build_index()
-
-
-def resolve(spelling, number=None) -> str | None:
-    return load().resolve(spelling, number=number)
-
-
-def identity(key: str) -> Identity:
-    return load().identity(key)

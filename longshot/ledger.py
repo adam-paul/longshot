@@ -1,7 +1,6 @@
 """Claims and coverage -> the six rows of every reachable asteroid.
 
-    records = ledger.build()                 # list[ObjectRecord], also writes build/ledger.jsonl
-    uv run python -m longshot.ledger         # the same, and prints counts by row and state
+    records = ledger.build()                 # list[ObjectRecord]
 
 The rows are filled; summary, missions, observe, value and ladder are left
 empty for the model code, and every row's `prior` is None.
@@ -27,7 +26,6 @@ import json
 import math
 import os
 import re
-import sys
 from pathlib import Path
 
 from longshot import config, ids, ingest
@@ -106,7 +104,6 @@ class KnownBad:
     prop: str
     value: float
     why: str            # one sentence for the row's note
-    evidence: str       # where the research says so
 
 
 @dataclasses.dataclass(frozen=True)
@@ -133,21 +130,18 @@ class Rules:
     gone: tuple[Gone, ...]
 
 
-def _rules_from(led: dict) -> Rules:
-    return Rules(
+@functools.lru_cache(maxsize=4)
+def _rules_for(m) -> Rules:
+    led = m.ledger
+    rules = Rules(
         min_grade=led["period"]["min_grade"], min_rank=grade_rank(led["period"]["min_grade"]),
         tolerance=float(led["period"]["tolerance"]), detection_sigma=float(led["push"]["detection_sigma"]),
         push_counts=tuple(led["push"]["counts"]), spitzer_min_snr=float(led["spitzer"]["min_snr"]),
         max_reflectivity=float(led["reflectivity"]["max"]), fixed_tables=tuple(led["fixed_tables"]["sources"]),
-        known_bad=tuple(KnownBad(b["designation"], b["prop"], float(b["value"]), b["why"], b["source"])
+        known_bad=tuple(KnownBad(b["designation"], b["prop"], float(b["value"]), b["why"])
                         for b in led["known_bad"]),
         gone=tuple(Gone(g["designation"], g["date"], g["text"], g["source"]) for g in led["gone"]),
     )
-
-
-@functools.lru_cache(maxsize=4)
-def _rules_for(m) -> Rules:
-    rules = _rules_from(m.ledger)
     if rules.min_rank is None:
         raise method_mod.MethodError(f"ledger.toml: period.min_grade {rules.min_grade!r} is not a U grade")
     return rules
@@ -720,9 +714,8 @@ def dumps(record: ObjectRecord) -> str:
     return json.dumps(dataclasses.asdict(record), ensure_ascii=False, separators=(",", ":"))
 
 
-def write(records: list[ObjectRecord], path: Path | None = None) -> Path:
+def write(records: list[ObjectRecord], path: Path) -> Path:
     """One ObjectRecord per line. Written whole, then moved into place."""
-    path = Path(path or config.BUILD / "ledger.jsonl")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".tmp{os.getpid()}")
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
@@ -732,7 +725,7 @@ def write(records: list[ObjectRecord], path: Path | None = None) -> Path:
     return path
 
 
-def build(write_file: bool = True, verbose: bool = False) -> list[ObjectRecord]:
+def build() -> list[ObjectRecord]:
     """The ledger for the reachable population, numbered objects first, then by designation."""
     from longshot.ingest import nhats
     index = ids.load()
@@ -740,10 +733,6 @@ def build(write_file: bool = True, verbose: bool = False) -> list[ObjectRecord]:
     table_editions = editions()
     records = [build_record(index.identity(key), claims.get(key, []), coverage.get(key, {}), table_editions)
                for key in nhats.reachable()]
-    if write_file:
-        write(records)
-    if verbose:
-        print(format_counts(records))
     return records
 
 
@@ -758,28 +747,3 @@ def fact(row: Row, label: str) -> Fact | None:
 def adopted(row: Row) -> Fact | None:
     """The value or bound a measured or limit row rests on."""
     return row.facts[0] if row.state in ("measured", "limit") and row.facts else None
-
-
-def window(record: ObjectRecord) -> dict | None:
-    """The next observing window as dated facts, or None when JPL lists none.
-
-    {start, end, peak_mag, pointable, as_of}: the shape docs/mvp.md gives observe.window.
-    """
-    row = record.rows["tracking"]
-    start, end = fact(row, "window start"), fact(row, "window end")
-    if start is None or end is None:
-        return None
-    mag, pointing = fact(row, "window peak brightness"), fact(row, "window pointing")
-    return {
-        "start": start.value, "end": end.value, "peak_mag": mag.value if mag else None,
-        "pointable": bool(pointing and pointing.value == "pointable"), "as_of": record.data_date,
-    }
-
-
-def main(argv: list[str] | None = None) -> int:
-    build(write_file=True, verbose=True)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

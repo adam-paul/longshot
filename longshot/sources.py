@@ -1,7 +1,6 @@
 """The sources the ledger reads, with their dates read from the data.
 
-    from longshot.sources import SOURCES     # dict[str, Source], built on first use
-    SOURCES["ssodnet"].edition               # "2026-09-14"
+    sources.load()["ssodnet"].edition        # "2026-09-14"
 
 `edition` is the date of the upstream data and `retrieved` the date it was
 fetched. Neither comes from the clock: they are read from the snapshot folder's
@@ -25,9 +24,3 @@ def load() -> dict[str, Source]:
             raise ValueError(f"source record for {source_id} is malformed")
         out[source_id] = s
     return out
-
-
-def __getattr__(name: str):
-    if name == "SOURCES":
-        return load()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

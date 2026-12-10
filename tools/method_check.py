@@ -286,7 +286,6 @@ def check_joint(c, m):
         worst = max(worst, miss)
         c.ok(miss < 0.005, f"band {band}: classes drawn " + ", ".join(f"{k} {got[k]:.4f}" for k in CLASSES) + f"; largest miss {miss:.4f}")
     c.note(f"largest miss over all bands: {worst:.4f} (the weights were solved on the counts, the draw uses the quantile table)")
-    return worst
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -645,21 +644,20 @@ def check_value(c, m, n_draws):
             extra = set(got[part]) - set(ex[part])
             c.ok(not extra, f"example {ex['id']} {part}: nothing recomputed is missing from the file" + (f" (missing {sorted(extra)})" if extra else ""))
         # every figure printed in a statement is the rounding of an exported one
-        e = ex
         allowed = set()
         for q, up in (("q75", True), ("q95", True), ("q25", False), ("q05", False)):
             for unit, key in (("kg", "kg"), ("$", "usd")):
-                x = e["metal"][key][q]
+                x = ex["metal"][key][q]
                 if x > 0:
                     allowed.add((unit, sig_round(x, up)))
-        if "kg" in e["iron_rich"]:
-            allowed.add(("kg", sig_round(e["iron_rich"]["kg"]["q05"], False)))
-            allowed.add(("kg", sig_round(e["iron_rich"]["kg"]["q95"], True)))
-            allowed.add(("$", sig_round(e["iron_rich"]["usd"]["q05"], False)))
-            allowed.add(("$", sig_round(e["iron_rich"]["usd"]["q95"], True)))
-        if "tonnes" in e["water"]:
-            allowed.add(("t", sig_round(e["water"]["tonnes"]["q05"], False)))
-            allowed.add(("t", sig_round(e["water"]["tonnes"]["q95"], True)))
+        if "kg" in ex["iron_rich"]:
+            allowed.add(("kg", sig_round(ex["iron_rich"]["kg"]["q05"], False)))
+            allowed.add(("kg", sig_round(ex["iron_rich"]["kg"]["q95"], True)))
+            allowed.add(("$", sig_round(ex["iron_rich"]["usd"]["q05"], False)))
+            allowed.add(("$", sig_round(ex["iron_rich"]["usd"]["q95"], True)))
+        if "tonnes" in ex["water"]:
+            allowed.add(("t", sig_round(ex["water"]["tonnes"]["q05"], False)))
+            allowed.add(("t", sig_round(ex["water"]["tonnes"]["q95"], True)))
         bad = []
         for sentence in ex["statements"]:
             is_water = "water" in sentence or sentence.startswith("Nine in ten of the rest")
@@ -680,19 +678,19 @@ def check_value(c, m, n_draws):
         # the first unitless number of a range such as '12 to 8,000 tonnes' is checked through its own sentence
         for sentence in ex["statements"]:
             mo = re.search(r"hold ([0-9][0-9,.]*) to ([0-9][0-9,.]*) (tonnes|kg)", sentence)
-            if mo and "tonnes" in e["water"] and sentence.startswith("Nine in ten of the rest"):
+            if mo and "tonnes" in ex["water"] and sentence.startswith("Nine in ten of the rest"):
                 lo = float(mo.group(1).replace(",", ""))
-                c.near(lo, sig_round(e["water"]["tonnes"]["q05"], False), f"example {ex['id']}: low end of the water range, tonnes")
-            elif mo and "kg" in e["iron_rich"] and "iron-rich" in sentence:
+                c.near(lo, sig_round(ex["water"]["tonnes"]["q05"], False), f"example {ex['id']}: low end of the water range, tonnes")
+            elif mo and "kg" in ex["iron_rich"] and "iron-rich" in sentence:
                 lo = float(mo.group(1).replace(",", "")) * (1e3 if mo.group(3) == "tonnes" else 1.0)
-                c.near(lo, sig_round(e["iron_rich"]["kg"]["q05"], False), f"example {ex['id']}: low end of the iron-rich range, kg")
+                c.near(lo, sig_round(ex["iron_rich"]["kg"]["q05"], False), f"example {ex['id']}: low end of the iron-rich range, kg")
         count = lambda p: math.floor(100 * p + 0.5)
         first = ex["statements"][0]
         if first.startswith("Of 100 like it"):
-            lo, hi = count(e["metal"]["p_nothing_lo"]), count(e["metal"]["p_nothing_hi"])
+            lo, hi = count(ex["metal"]["p_nothing_lo"]), count(ex["metal"]["p_nothing_hi"])
             c.ok(f"{lo} to {hi} hold no" in first or (lo == hi and f"about {lo} hold no" in first), f"example {ex['id']}: chance of nothing is printed first, as {lo} to {hi} of 100")
         else:
-            c.ok(e["metal"]["p_nothing_hi"] < 0.005 or e["metal"]["p_nothing_lo"] > 0.995, f"example {ex['id']}: the class leaves one answer, and the sentence says so")
+            c.ok(ex["metal"]["p_nothing_hi"] < 0.005 or ex["metal"]["p_nothing_lo"] > 0.995, f"example {ex['id']}: the class leaves one answer, and the sentence says so")
 
 
 # ---------------------------------------------------------------------------------------------------------

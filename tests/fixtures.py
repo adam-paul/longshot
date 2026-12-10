@@ -468,8 +468,6 @@ EXTRA_FIXTURES = {
     # ------------------------------------------------------------------
     "2017 BL6": {
         "why": "a lower limit on the period (LCDB '> 1.1') that JPL repeats as 1.1 h with no limit sign",
-        "spellings": ["2017 BL6"],
-        "number": None, "name": None, "designation": "2017 BL6",
         "rows": {
             "spin": {"state": "limit", "unchecked": [], "facts": [
                 f("period", 1.1, "lcdb", "LCDB line 35699: '> 1.1', U 2-", quality="2-", kind="lower", used=True),
@@ -481,8 +479,6 @@ EXTRA_FIXTURES = {
     # ------------------------------------------------------------------
     "1999 NW2": {
         "why": "an upper limit on the period (LCDB '< 4.2') that JPL repeats as 4.2 h",
-        "spellings": ["1999 NW2"],
-        "number": None, "name": None, "designation": "1999 NW2",
         "rows": {
             "spin": {"state": "limit", "unchecked": [], "facts": [
                 f("period", 4.2, "lcdb", "LCDB summary: '< 4.2', U 2", quality="2", kind="upper", used=True),
@@ -493,8 +489,6 @@ EXTRA_FIXTURES = {
     # ------------------------------------------------------------------
     "1998 KY26": {
         "why": "the 2023 lightcurve database holds 10.7 min; JPL and the literature card hold 5.35 min from 2025",
-        "spellings": ["1998 KY26"],
-        "number": None, "name": None, "designation": "1998 KY26",
         "rows": {
             # The newer period, held by two sources, is listed first, so the row rests on it; both stay in use.
             "spin": {"state": "measured", "unchecked": [], "facts": [
@@ -507,8 +501,6 @@ EXTRA_FIXTURES = {
     # ------------------------------------------------------------------
     "2003 LN6": {
         "why": "a Spitzer fit at signal-to-noise 0.9 with a fitted reflectivity of 1.4: on file, not used",
-        "spellings": ["2003 LN6"],
-        "number": None, "name": None, "designation": "2003 LN6",
         "rows": {
             "size": {"state": "prior", "unchecked": [], "facts": [
                 f("diameter", 12.0, "spitzer", "SPITZER: diam 0.012 km, ch2snr 0.9", lo=10.0, hi=14.0, used=False),
@@ -521,8 +513,6 @@ EXTRA_FIXTURES = {
     # ------------------------------------------------------------------
     "2008 TC3": {
         "why": "it entered the atmosphere on 7 October 2008; JPL's list still computes a 2041 window for it",
-        "spellings": ["2008 TC3"],
-        "number": None, "name": None, "designation": "2008 TC3",
         "rows": {
             "tracking": {"state": "measured", "unchecked": [],
                          "absent": ["window start", "window end", "window pointing", "next window"], "facts": [
@@ -537,6 +527,9 @@ EXTRA_FIXTURES = {
 # a stable view of the data for tests
 
 import contextlib
+import importlib.util
+import tomllib
+from pathlib import Path
 from unittest import mock
 
 
@@ -558,3 +551,37 @@ def research_cards_only():
             yield
         finally:
             ingest.reset()
+
+
+def load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "tools" / (name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_toml(name):
+    from longshot import config
+    with open(config.METHOD_DIR / name, "rb") as fh:
+        return tomllib.load(fh)
+
+
+def all_keys(x):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield k
+            yield from all_keys(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from all_keys(v)
+
+
+def all_strings(x):
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from all_strings(v)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            yield from all_strings(v)

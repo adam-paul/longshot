@@ -1,7 +1,6 @@
 """Joint draws for one object: class, reflectivity, size, density, mass and spin, drawn together.
 
-    d = draws.for_record(record)          # Draws, or None for an object with no H
-    records = draws.apply(records)        # stage 2: row priors and record.summary
+    d = draws.for_record(record, m)       # Draws, or None for an object with no H
 
 The steps are those of method/v0_1/priors.toml [joint]. A measured quantity
 replaces its step; a limit removes the draws that break it.
@@ -29,23 +28,12 @@ import math
 import random
 
 from longshot import ledger as ledger_mod
-from longshot import method as method_mod
 from longshot import priors
 from longshot.method import Method
 from longshot.types import Fact, ObjectRecord, Row
 
-# How a source is named inside a sentence.
-SPOKEN = ledger_mod.SPOKEN
 LENGTH_M = {"m": 1.0, "km": 1000.0}
 TIME_H = {"h": 1.0, "min": 1.0 / 60.0, "s": 1.0 / 3600.0, "d": 24.0}
-
-
-def spoken(source_id: str) -> str:
-    return SPOKEN.get(source_id, source_id)
-
-
-def spoken_list(source_ids) -> str:
-    return ", ".join(spoken(s) for s in source_ids)
 
 
 # --------------------------------------------------------------------------
@@ -53,10 +41,6 @@ def spoken_list(source_ids) -> str:
 
 def is_num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
-
-
-def cap(text: str) -> str:
-    return text[:1].upper() + text[1:]
 
 
 def find(row: Row | None, *labels: str, kinds=("value",), numeric: bool = True, loose: bool = False) -> Fact | None:
@@ -73,13 +57,6 @@ def find(row: Row | None, *labels: str, kinds=("value",), numeric: bool = True, 
             if hit and f.kind in kinds and (not numeric or is_num(f.value)):
                 return f
     return None
-
-
-def _same(a, b) -> bool:
-    """Equal as printed, to four significant figures (the rule longshot/site/templates.py applies)."""
-    if is_num(a) and is_num(b):
-        return priors.sig(float(a), 4) == priors.sig(float(b), 4)
-    return a == b
 
 
 def grade_digit(quality: str | None) -> int | None:
@@ -184,10 +161,6 @@ class Inputs:
     period_bound_ignored: bool = False
 
     @property
-    def size_measured(self) -> bool:
-        return self.size is not None
-
-    @property
     def nothing_measured(self) -> bool:
         """Only brightness went into the rock: its size, class, reflectivity, density and mass. A period or a
         limit on one changes the spin column alone, so it does not make the rock's draws its own."""
@@ -242,8 +215,7 @@ def inputs(record: ObjectRecord, m: Method) -> Inputs:
         if f is not None:
             inp.size_bound = _measured(f, LENGTH_M[f.unit])
 
-    inp.sampled = any(f.get("kind") == "sample_return" and _names(record) & set(f.get("objects", []))
-                      for f in m.ladder["fact"])
+    inp.sampled = fact_for(record, m, "sample_return") is not None
     surface = rows.get("surface")
     if surface is not None and surface.state == "measured":
         rates = m.priors["class"]["label_error"]
@@ -297,7 +269,7 @@ def inputs(record: ObjectRecord, m: Method) -> Inputs:
                     inp.period_bound = _measured(b, TIME_H[b.unit])
             low = [f for f in values if grade_digit(f.quality) is not None and grade_digit(f.quality) < min_grade]
             if low:
-                inp.period_unreliable = max(low, key=lambda f: _grade_rank(f.quality))
+                inp.period_unreliable = max(low, key=lambda f: ledger_mod.grade_rank(f.quality))
     return inp
 
 
@@ -306,9 +278,13 @@ def _names(record: ObjectRecord) -> set[str]:
     return {str(x) for x in out if x}
 
 
-def _grade_rank(quality: str) -> int:
-    q = quality.strip()
-    return int(q[0]) * 3 + {"+": 1, "-": -1}.get(q[1:], 0)
+def fact_for(record: ObjectRecord, m: Method, kind: str) -> dict | None:
+    """The fact of this kind (sample_return, in_position) whose target is this asteroid."""
+    names = _names(record)
+    for f in m.ladder["fact"]:
+        if f.get("kind") == kind and names & set(f.get("objects", [])):
+            return f
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -462,9 +438,8 @@ def joint(key: str, inp: Inputs, m: Method) -> Draws | None:
                  period=o_period, seed_key=seeded_by)
 
 
-def for_record(record: ObjectRecord, m: Method | None = None) -> Draws | None:
+def for_record(record: ObjectRecord, m: Method) -> Draws | None:
     """The draws for one record: the same every time for the same rows, key and method."""
-    m = m or method_mod.load()
     return joint(record.key, inputs(record, m), m)
 
 
@@ -477,10 +452,8 @@ def rejected_size_sentence(inp: Inputs, m: Method) -> str | None:
     if x is None:
         return None
     pv = priors.implied_reflectivity(m, inp.h, x.value)
-    return (f"{cap(spoken(x.fact.source))} gives {x.value:,.4g} m, which at H {inp.h:g} implies a reflectivity of "
+    return (f"{ledger_mod._cap(ledger_mod.SPOKEN[x.fact.source])} gives {x.value:,.4g} m, which at H {inp.h:g} implies a reflectivity of "
             f"{priors.sig(pv, 2):g}; it is not used.")
-
-
 
 
 def _period_fact(f: Fact, kinds=("value",)) -> bool:
@@ -509,7 +482,7 @@ def shown_period(record: ObjectRecord) -> dict | None:
             "rests_on": rest.source, "conflict": bool(row.conflicts)}
 
 
-def apply_one(record: ObjectRecord, d: Draws | None, m: Method) -> ObjectRecord:
+def apply_one(record: ObjectRecord, d: Draws | None, m: Method) -> None:
     inp = d.inputs if d is not None else inputs(record, m)
     text = rejected_size_sentence(inp, m)
     if text and text not in record.rows["size"].conflicts:
@@ -520,12 +493,3 @@ def apply_one(record: ObjectRecord, d: Draws | None, m: Method) -> ObjectRecord:
         record.summary["mass_basis"] = "density" if inp.density is not None else "class"
         # the period the spin row rests on, as an entry may print it
         record.summary["period"] = shown_period(record)
-    return record
-
-
-def apply(records: list[ObjectRecord], m: Method | None = None) -> list[ObjectRecord]:
-    """Stage 2: the prior of each row nobody has measured, and record.summary."""
-    m = m or method_mod.load()
-    for r in records:
-        apply_one(r, for_record(r, m), m)
-    return records

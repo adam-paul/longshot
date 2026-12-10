@@ -79,7 +79,6 @@ RUNG_LABELS = {
     "found_again": "Recovery", "reached": "Accessibility", "workable": "Surface operations",
     "anything_in_it": "Resources", "brought_back": "Sample return",
 }
-RUNG_WORDS = {"measured": "Measured", "prior": "Estimated"}     # an unknown rung's text says what is missing
 DV_TITLE = "Delta-v: the total change in velocity of the minimum-Δv round trip, as NHATS computes it"
 # Technical terms on the record and reference layers, each defined in a hover note where it first appears
 # on a page (define). Longest first, so "Yarkovsky drift rate" is found before "Yarkovsky drift".
@@ -112,7 +111,7 @@ def spin_lines(thresholds_h) -> tuple:
     return tuple(zip(SPIN_KEYS, (words(h) for h in thresholds_h)))
 
 
-SPIN_SHARES = spin_lines((2.2, 1.0, 1 / 6))     # gen.write_site sets it from the method files
+SPIN_SHARES = spin_lines(method_mod.load().priors["spin"]["thresholds_h"])
 GATE_BASIS = {"measured": "measured", "prior": "estimated"}
 GATE_ROW = {"findable": "tracking", "size": "size", "spin": "spin", "mass": "size"}
 
@@ -223,7 +222,6 @@ UNITS = {
 }
 TIME_S = {"s": 1.0, "min": 60.0, "h": 3600.0, "d": 86400.0, "day": 86400.0, "days": 86400.0}
 
-_SUP = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATES = re.compile(r"(\d{4}-\d\d-\d\d)")
 _U_CODE = re.compile(r"^[0-3][+\-–−]?$")
@@ -242,11 +240,6 @@ def cap(s) -> str:
 def plain(s) -> str:
     """Upstream text as a string, '' for None. Its parentheses stay: the fallback font draws them."""
     return "" if s is None else str(s)
-
-
-def nb(text: str) -> str:
-    """A value and its unit, kept on one line."""
-    return text.replace(" ", " ")
 
 
 def nowrap_dates(text: str) -> str:
@@ -353,8 +346,7 @@ def define(page: str, terms=TERMS) -> str:
 
 # ---------------------------------------------------------------- numbers
 
-def is_num(x) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+is_num = draws_mod.is_num
 
 
 def num(x, sig: int = 4) -> str:
@@ -370,7 +362,7 @@ def num(x, sig: int = 4) -> str:
         m = round(a / 10.0 ** e, sig - 1)
         if m >= 10:
             m, e = m / 10, e + 1
-        s = f"{m:.{sig - 1}f}".rstrip("0").rstrip(".") + " × 10" + str(e).translate(_SUP)
+        s = f"{m:.{sig - 1}f}".rstrip("0").rstrip(".") + " × 10" + str(e).translate(ledger_mod._SUPERSCRIPT)
     else:
         r = float(f"{a:.{sig}g}")
         dec = max(0, sig - 1 - math.floor(math.log10(r)))
@@ -523,14 +515,6 @@ def short_name(sources: dict, sid: str) -> str:
     return m[1] if m else source_name(sources, sid)
 
 
-def source_link(sources: dict, sid: str) -> str:
-    if not sid:
-        return "derived"
-    if sid not in sources:
-        return esc(sid)
-    return f'<a href="#src-{esc(sid)}">{esc(source_name(sources, sid))}</a>'
-
-
 def unreliable(quality) -> bool:
     """A lightcurve quality code of 1 (or 0): the period may be completely wrong."""
     q = (quality or "").strip()
@@ -653,16 +637,13 @@ def size_of(rec: dict, sources: dict) -> dict | None:
 
     The row's state decides. Measured: the first diameter value (the ledger puts the
     adopted one first). Limit: the first bound. Otherwise the
-    summary's quantiles, then the row's prior. None when nothing gives a size.
+    summary's quantiles. None when nothing gives a size.
     """
     state, found = _size_facts(rec, sources)
     if found:
         return _from_fact(found[0], state)
     q = (rec.get("summary") or {}).get("size_m") or {}
-    if is_num(q.get("q50")):
-        return _from_quantiles(q, 1.0)
-    q = rec["rows"].get("size", {}).get("prior") or {}
-    return _from_quantiles(q, _metres(q))
+    return _from_quantiles(q, 1.0)
 
 
 def used(f: dict) -> bool:
@@ -723,24 +704,19 @@ def state_tag(state: str, word: str | None = None, surface: bool = False) -> str
     return f'<span class="st st-{esc(state)}">{glyph(state)}{esc(word)}</span>'
 
 
-def shape(key: str) -> list[tuple[float, float]]:
-    """The outline the field draws for this key, in units of half the rock's size (longshot/shape.py)."""
-    return shape_mod.outline(key)
-
-
 def _points(pts, r: float, cx: float = 0.0, cy: float = 0.0) -> str:
     return " ".join(f"{cx + x * r:.1f},{cy + y * r:.1f}" for x, y in pts)
 
 
 def _notched(key: str) -> float:
     """How deep an outline's deepest notch is: the farthest point over the nearest."""
-    radii = [math.hypot(x, y) for x, y in shape(key)]
+    radii = [math.hypot(x, y) for x, y in shape_mod.outline(key)]
     return max(radii) / min(radii)
 
 
 def _aspect(key: str) -> float:
     """An outline's width over its height, the narrower over the wider, as it is drawn (unturned)."""
-    pts = shape(key)
+    pts = shape_mod.outline(key)
     w = max(x for x, _ in pts) - min(x for x, _ in pts)
     h = max(y for _, y in pts) - min(y for _, y in pts)
     return min(w, h) / max(w, h)
@@ -754,7 +730,7 @@ MARK_KEY = max((f"{SITE}{i}" for i in range(200) if _aspect(f"{SITE}{i}") >= 0.9
 
 def rock_mark() -> str:
     """The site's mark, scaled so its farthest point touches the box."""
-    pts = shape(MARK_KEY)
+    pts = shape_mod.outline(MARK_KEY)
     p = _points(pts, 9.5 / max(math.hypot(x, y) for x, y in pts))
     return (f'<svg class="rockmark" viewBox="-10 -10 20 20" aria-hidden="true">'
             f'<polygon points="{p}"/></svg>')     # no glow: the glow means measured
@@ -787,12 +763,11 @@ def rock(rec: dict, sources: dict) -> str:
         period, why = None, "impacted Earth"
     if size is None:
         return '<figure class="rockfig"><p class="none">No brightness on file, so no outline</p></figure>'
-    srow = rec["rows"].get("size", {})
     state = size["state"]
     outer = size["hi"] or size["mid"]
     half = ROCK_BOX / 2
     px = (half - 10) / (outer / 2)          # as the field: an outline's longest radius is half the size
-    pts = shape(rec["key"])
+    pts = shape_mod.outline(rec["key"])
     nested = bool(size["lo"] and size["hi"] and size["hi"] / size["lo"] >= NESTED_FROM)
 
     def poly(d, cls):
@@ -990,7 +965,7 @@ def _value(row_id: str, f: dict) -> tuple[str, str, str]:
         extra = ""
         if unit not in ("", "%") and val != 0 and math.floor(math.log10(abs(val * k))) < -2:
             e = math.floor(math.log10(abs(val * k)))
-            extra, k, unit = f"10{str(e).translate(_SUP)} {unit}", k / 10.0 ** e, ""
+            extra, k, unit = f"10{str(e).translate(ledger_mod._SUPERSCRIPT)} {unit}", k / 10.0 ** e, ""
         sig = 4
         def blurred(sig):               # two of low end, value and high end print alike though they differ
             shown = [num(x * k, sig) for x in sorted({lo, val, hi})]
@@ -1160,31 +1135,10 @@ def prior(row_id: str, row: dict, summary: dict, implied: bool = False) -> str:
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
-# The ledger's reasons for a source not being checked, shortened for the one line that names it.
-_REASONS = (
-    (re.compile(r"^no .*card has been fetched$", re.I), lambda m: "no card fetched"),
-    (re.compile(r"^.* did not know this object(?: on (\S+))?$", re.I),
-     lambda m: "unknown there" + (f", {m[1]}" if m[1] else "")),
-    (re.compile(r"^the request to .* failed(?: on (\S+))?(?: \((.*)\))?$", re.I),
-     lambda m: "request failed" + (f" {m[1]}" if m[1] else "") + (f", {m[2]}" if m[2] else "")),
-    (re.compile(r"^(?:.* is )?(older than this asteroid)$", re.I), lambda m: m[1].lower()),
-    (re.compile(r"^.* was (not read)$", re.I), lambda m: m[1]),
-    (re.compile(r"^.* was not checked$", re.I), lambda m: ""),          # the line already says so
-)
-_OPENERS = ("The", "No", "A", "An", "Not", "Observed")
 
 
-def _reason(sentence: str) -> str:
-    text = sentence.strip().rstrip(".")
-    for pattern, short in _REASONS:
-        m = pattern.match(text)
-        if m:
-            return short(m)
-    return text[:1].lower() + text[1:] if text.split(" ", 1)[0] in _OPENERS else text
-
-
-def unchecked_reasons(rw: dict) -> tuple[list[str], str]:
-    """(why each source in rw["unchecked"] was not checked, the rest of the row's note).
+def unchecked_reasons(rw: dict) -> str:
+    """The row's note without its sentences on why each source in rw["unchecked"] was not checked.
 
     The ledger ends a row's note with one sentence per unchecked source, in the order of
     rw["unchecked"] (longshot.ledger._row).
@@ -1193,9 +1147,9 @@ def unchecked_reasons(rw: dict) -> tuple[list[str], str]:
     note = (rw.get("note") or "").strip()
     sentences = _SENTENCE_END.split(note) if note else []
     if not ids or len(sentences) < len(ids):
-        return [""] * len(ids), note
+        return note
     cut = len(sentences) - len(ids)
-    return [_reason(x) for x in sentences[cut:]], " ".join(sentences[:cut])
+    return " ".join(sentences[:cut])
 
 
 # The four figures of JPL's two trajectories, as one table: the minimum-Δv round trip and the shortest one.
@@ -1239,7 +1193,7 @@ def row(row_id: str, rw: dict, summary: dict, sources: dict, implied: bool = Fal
     note = rw.get("note")
     if rw.get("unchecked"):
         # the ledger ends the note with a sentence per source it could not check: not shown, the rest of the note is
-        _, note = unchecked_reasons(rw)
+        note = unchecked_reasons(rw)
     for c in rw.get("conflicts", []):
         parts.append(f'<p class="conflict"><span class="k">Sources disagree</span> {esc(std(c))}</p>')
     if note:
@@ -1430,13 +1384,9 @@ def next_window(rec: dict) -> tuple[str, str]:
     return "", ""
 
 
-def obs_name(observations: dict | None, oid, surface: bool = False) -> str:
-    """An observation's name from observe.toml: its technical name (`label`) on the record and reference layers,
-    its plain one (`plain`) on the surface. `observations` maps an id to {label, plain}, or to the label alone."""
-    o = (observations or {}).get(oid)
-    if isinstance(o, dict):
-        return (o.get("plain") if surface else None) or o.get("label") or ""
-    return o or ""
+def obs_name(observations: dict | None, oid) -> str:
+    """An observation's name (`label`) from observe.toml. `observations` maps an id to its label."""
+    return (observations or {}).get(oid) or ""
 
 
 def viability(m: dict | None) -> tuple[str, str, str]:
@@ -1467,9 +1417,8 @@ def missions(rec: dict) -> str:
     out = []
     for mid, name in MISSION_LABELS.items():
         m = (rec.get("missions") or {}).get(mid)
-        about = ""
         if not m:
-            out.append(f'<div class="mission"><h3>{name}</h3>{about}<p class="none">Not assessed</p></div>')
+            out.append(f'<div class="mission"><h3>{name}</h3><p class="none">Not assessed</p></div>')
             continue
         rows = []
         for g in m.get("gates", []):
@@ -1492,7 +1441,7 @@ def missions(rec: dict) -> str:
                         f'<td class="num" data-l="Result">{met}</td><td data-l="Basis">{basis}</td></tr>')
         status, value, state = viability(m)
         tag = "" if rec.get("gone") else state_tag(state, surface=True)
-        out.append(f'<div class="mission" data-status="{esc(status)}"><h3>{name}</h3>{about}'
+        out.append(f'<div class="mission" data-status="{esc(status)}"><h3>{name}</h3>'
                    f'<p class="verdict"><span class="k">Viability</span> {value} {tag}</p>'
                    '<table class="tbl gates"><colgroup><col class="g1"><col class="g2"><col class="g4"></colgroup>'
                    '<thead><tr><th scope="col">Criterion</th><th scope="col" class="num">Result</th>'
@@ -1637,11 +1586,10 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
     elif pstate == "limit":
         bound = _first(prow.get("facts", []), lambda f: f.get("kind") in ("upper", "lower") and used(f)
                        and _is_period(dict(f, kind="value")))
-        shown = bound
-        if shown:
-            k, unit = scale_for("spin", "", shown["unit"], shown["value"])
-            items.append(("Rotation period", f'{BOUND_SIGN.get(bound["kind"], "")}{num(shown["value"] * k)} {u(unit)}',
-                          f"limit, {cited(sources, shown)}", pstate))
+        if bound:
+            k, unit = scale_for("spin", "", bound["unit"], bound["value"])
+            items.append(("Rotation period", f'{BOUND_SIGN.get(bound["kind"], "")}{num(bound["value"] * k)} {u(unit)}',
+                          f"limit, {cited(sources, bound)}", pstate))
         else:
             raise ValueError(f"{rec.get('designation')}: a spin bound with no period")
     else:
@@ -1655,7 +1603,6 @@ def summary_items(rec: dict, sources: dict, observations: dict | None = None) ->
     cstate = crow.get("state", "unchecked")
     pick = lambda pred: _first(crow.get("facts", []), lambda f: used(f) and pred(f))
     cls = pick(lambda f: f.get("label") == "class" and isinstance(f.get("value"), str))
-    alb = pick(lambda f: _ALBEDO.search(f.get("label") or "") and is_num(f.get("value")))
     # Composition is its class. A measured reflectivity alone does not give one: it narrows the estimate, which is
     # shown as an estimate; the reflectivity itself is in the Data section.
     if cstate in ("measured", "limit") and cls:
@@ -1735,8 +1682,7 @@ def summary_list(items: list) -> str:
             rows.append(f'<tr class="grp"><th colspan="4" scope="rowgroup">{name}</th></tr>')
             continue
         tag = state_tag(state, surface=True) if state else ""
-        solo = "" if val else ' class="solo"'                     # a row with no value: the next observation
-        rows.append(f'<tr{solo}><th scope="row">{name}</th><td class="v">{val}</td>'
+        rows.append(f'<tr><th scope="row">{name}</th><td class="v">{val}</td>'
                     f'<td class="d">{nowrap_dates(detail)}</td><td class="s">{tag}</td></tr>')
     return f'<table class="sumlist"><tbody>{"".join(rows)}</tbody></table>'
 
@@ -1828,7 +1774,7 @@ def head(title: str, assets: dict, depth: int, extra: str = "") -> str:
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'<title>{esc(title)}</title>\n{ICON}'
-        f'<link rel="preload" href="{esc(rel(assets.get("font", FONT), depth))}" as="font" type="font/woff2" crossorigin>\n'
+        f'<link rel="preload" href="{esc(rel(FONT, depth))}" as="font" type="font/woff2" crossorigin>\n'
         f'<link rel="stylesheet" href="{esc(rel(assets["style"], depth))}">\n'
         f'{extra}</head>\n'
     )
@@ -1850,40 +1796,16 @@ def footer(depth: int, data_date: str, method: str) -> str:
     return f'<footer class="site-foot"><p>Data {date(data_date)}</p></footer>\n'
 
 
-
 def page(*, title: str, body: str, kind: str, depth: int, assets: dict, data_date: str,
-         method: str, current: str = "") -> str:
+         method: str, current: str = "", extra: str = "", tail: str = "") -> str:
     return (
-        head(title, assets, depth)
+        head(title, assets, depth, extra)
         + f'<body data-page="{kind}">\n'
         + header(depth, data_date, current)
         + f'{body}\n'
-        + footer(depth, data_date, method)
+        + footer(depth, data_date, method) + tail
         + '</body>\n</html>\n'
     )
 
 
-# Kept for the method page's lines: one label and what goes with it.
-
-def line(label: str, *parts: str, cls: str = "") -> str:
-    """<div><dt>label</dt><dd>value range grade source</dd></div>."""
-    c = f' class="{cls}"' if cls else ""
-    return f'<div{c}><dt>{label}</dt><dd>{" ".join(p for p in parts if p)}</dd></div>'
-
-
 _ENDS_A_SENTENCE = re.compile(r"[.?!]['’)]?$")
-
-
-def v(text: str, plain: bool = False) -> str:
-    """The value itself. `plain` marks words rather than a quantity: words written as sentences are prose (the
-    serif, class t), closed with a full stop; a name or a phrase stays in B612 (docs/design.md section 5)."""
-    said = re.sub(r"<[^>]+>", "", str(text)).strip()
-    prose = plain and (_ENDS_A_SENTENCE.search(said) or _SENTENCE_END.search(said))
-    if prose and not _ENDS_A_SENTENCE.search(said):
-        text = f"{text}."
-    # "w": words that are not a sentence. A list that also holds prose sets them in the serif too (gen._prose_blocks).
-    return f'<b class="v{" t" if prose else " w" if plain else ""}">{text}</b>'
-
-
-def r(text: str) -> str:
-    return f'<span class="r">{text}</span>'

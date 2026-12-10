@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from method_lib import (H_BANDS, Report, Sbdb, band_of, config, fl, load_lcdb, load_nhats, load_pravec,  # noqa: E402
+from method_lib import (H_BANDS, Report, Sbdb, config, fl, load_lcdb, load_nhats, load_pravec,  # noqa: E402
                         read_text, u_grade, wilson)
 
 THRESHOLDS = (("under_2_2h", 2.2), ("under_1h", 1.0), ("under_10min", 10.0 / 60.0))
@@ -30,7 +30,6 @@ ALARCON_2_2H = {"22_24": (0.606, 0.803, 66), "24_26": (0.773, 0.894, 132), "26_2
 def parse_vizier(path):
     tables, name, hdr, state = {}, None, None, 0
     for line in read_text(path, errors="replace").split("\n"):
-        line = line.rstrip("\n")
         if line.startswith("#Name:"):
             name, hdr, state = line.split(":", 1)[1].strip(), None, 0
             continue
@@ -125,8 +124,7 @@ def band_counts(population, periods):
     for name, lo, hi in H_BANDS:
         members = [p for p, h in population.items() if h is not None and lo <= h < hi]
         with_p = [periods[p] for p in members if p in periods]
-        c = {"n": len(members), "n_period": sum(1 for e in with_p if e[3] == "value"),
-             "n_limit": sum(1 for e in with_p if e[3] != "value")}
+        c = {"n": len(members), "n_period": sum(1 for e in with_p if e[3] == "value")}
         for t, lim in THRESHOLDS:
             said = [decides(e, lim) for e in with_p]
             c[t] = sum(1 for x in said if x is True)
@@ -146,6 +144,11 @@ def pct(k, n):
 
 def main(write=True, echo=True):
     rep = Report("spin")
+    derive(rep)
+    return rep.close(write=write, echo=echo)
+
+
+def derive(rep):
     sb = Sbdb()
     nh = load_nhats()
     periods, st = reliable_periods(sb)
@@ -208,7 +211,6 @@ def main(write=True, echo=True):
             # a lower limit at or above the threshold is known slow; everything else unmeasured could be fast
             could = sum(1 for x in o if x["kind"] == "flat" or (x["kind"] == "limit" and x["p"] < lim))
             c[t] = k
-            c[t + "_upper"] = k + could
             row += [k, pct(k, c["n"]), pct(k + could, c["n"])]
         manos_band[name] = c
         rows.append(row)
@@ -244,7 +246,7 @@ def main(write=True, echo=True):
     ok = all(prop[b]["under_10min"][k] <= prop[b]["under_1h"][k] <= prop[b]["under_2_2h"][k]
              for b, _, _ in H_BANDS for k in ("low", "central", "high"))
     rep(f"ordered within each band (10 min <= 1 h <= 2.2 h) for low, central and high: {ok}")
-    return rep.close(write=write, echo=echo)
+    return prop
 
 
 def propose(measured, manos_band):
@@ -284,21 +286,7 @@ def propose(measured, manos_band):
 
 def compute():
     """Everything the tests compare with priors.toml."""
-    sb = Sbdb()
-    nh = load_nhats()
-    periods, _ = reliable_periods(sb)
-    all_pop = {p: sb.h(p) for p in sb.rows}
-    list_pop = {d: (sb.h(d) if d in sb.rows and sb.h(d) is not None else fl(nh[d].get("h"))) for d in nh}
-    measured = {"list members": band_counts(list_pop, periods), "all near-Earth asteroids": band_counts(all_pop, periods)}
-    manos = manos_targets(sb)
-    manos_band = {}
-    for name, lo, hi in H_BANDS:
-        o = [x for x in manos.values() if x["h"] is not None and lo <= x["h"] < hi]
-        c = {"n": len(o)}
-        for t, lim in THRESHOLDS:
-            c[t] = sum(1 for x in o if x["kind"] == "full" and x["p"] < lim)
-        manos_band[name] = c
-    return propose(measured, manos_band)
+    return derive(Report("spin"))
 
 
 if __name__ == "__main__":

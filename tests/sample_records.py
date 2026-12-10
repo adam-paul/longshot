@@ -11,14 +11,8 @@ source was not checked, missions that no draw passes or fails, and a size, spin 
 surface that were not checked. Sizes from a source that is not open come three
 ways: with no open size on the record (B), with JPL's own diameter (E), and with
 the range from brightness the field file carries (G).
-
-    uv run python -m tests.sample_records     # writes build/sample-site/
 """
-from __future__ import annotations
-
-import shutil
-from pathlib import Path
-
+from longshot import export
 from longshot.types import Fact, ObjectRecord, Row, Source
 
 DATA_DATE = "2026-11-24"
@@ -538,25 +532,5 @@ RECORDS = [
     ),
 ]
 
-ASSETS = {"style": "static/style.css", "app": "static/app.js", "field_manifest": "data/field.json"}
-
-
-def render(out_dir: Path) -> list[Path]:
-    """Write the sample site, with the stylesheet beside it so the pages can be opened."""
-    from longshot.site import gen
-
-    written = gen.write_site(RECORDS, SOURCES, out_dir, ASSETS)
-    static = Path(gen.__file__).resolve().parent / "static"
-    (out_dir / "static").mkdir(parents=True, exist_ok=True)
-    for name in ("style.css", "app.js", "field.js"):
-        if (static / name).exists():
-            shutil.copyfile(static / name, out_dir / "static" / name)
-    return written
-
-
-if __name__ == "__main__":
-    out = Path(__file__).resolve().parent.parent / "build" / "sample-site"
-    paths = render(out)
-    sizes = sorted(p.stat().st_size for p in paths if p.parent.name == "a")
-    print(f"{len(paths)} pages in {out}")
-    print(f"entry pages: {sizes[0]:,} to {sizes[-1]:,} bytes")
+ASSETS = {"style": "static/style.css", "app": "static/app.js", "field_manifest": "data/field.json",
+          "readout": export.readout(RECORDS)}

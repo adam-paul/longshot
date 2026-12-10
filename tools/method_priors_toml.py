@@ -7,7 +7,6 @@ Usage: uv run python -I tools/method_priors_toml.py          write the file
 Run by hand when the method changes, never by the build. Once Adam freezes method 0.1 this file is not
 regenerated: a change is a new method version.
 """
-import math
 import os
 import sys
 import tomllib
@@ -326,7 +325,6 @@ def main():
             sys.exit(1)
         print("priors.toml matches")
         return
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as fh:
         fh.write(text)
     print("wrote", os.path.relpath(OUT, str(config.ROOT)), len(text), "bytes")

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from longshot import config, ids
 from longshot.ingest import nhats
-from longshot.ingest._common import (OLDER_THAN_OBJECT, IngestError, first_observed, iso_date, num, number, read_bytes,
+from longshot.ingest._common import (IngestError, first_observed, iso_date, num, number, read_bytes,
                                      research_retrieved, sig, text, too_old_for)
 from longshot.types import Claim, Coverage, Source
 

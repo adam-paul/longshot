@@ -275,8 +275,7 @@ measured_in_sample = "the sample_return fact whose target is this asteroid"
 # The five rungs. A rung's text is its sentences joined by one space.
 # A rung says what the rows above it on the entry do not (DESIGN.md section 5): the consequence, not the value.
 # The orbit code, the window, the delta-v and trip, the size and mass ranges, the period and the price tag are
-# each printed once, in their own row or block. A source that was not checked is named once, in its row
-# ("Not checked: <source>"); a rung that rests on that row says "estimated" and does not name the source again.
+# each printed once, in their own row or block. A rung that rests on a row a source was not checked for says "estimated".
 # ---------------------------------------------------------------------------
 
 [rung.found_again]

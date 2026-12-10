@@ -247,7 +247,7 @@ class RealRegistryCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.index = ids.load()
-        cls.entries = ids.read_registry()
+        cls.entries = ids._parse_registry(config.KEYS.read_text(encoding="utf-8"), config.KEYS)
 
     def test_one_key_per_object_in_jpls_table(self):
         n = len(_common.read_json(config.SBDB_JSON)["data"])

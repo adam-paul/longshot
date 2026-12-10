@@ -16,7 +16,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from method_lib import (CLASS4, H_BANDS, Report, Sbdb, band_of, class4, config, fl, iter_cards,  # noqa: E402
+from method_lib import (CLASS4, H_BANDS, Report, Sbdb, class4, config, fl, iter_cards,  # noqa: E402
                         load_nhats, load_spitzer, quantile)
 
 # The probabilities at which every quantile table is given: 2.5%, 5%, 10% ... 90%, 95%, 97.5%.
@@ -35,14 +35,14 @@ def pv_bin(pv):
     return len(PV_EDGES)
 
 
-def spitzer_objects(max_a=2.0):
+def spitzer_objects():
     """One reflectivity per object: the geometric mean of its Spitzer rows. Returns (objects, counts)."""
     rows = load_spitzer()
     by = {}
     kept = 0
     for r in rows:
         a, pv, d, h = fl(r["a"]), fl(r["pv"]), fl(r["diam"]), fl(r["absmag"])
-        if a is None or a >= max_a or not pv or pv <= 0 or not d or d <= 0 or h is None:
+        if a is None or a >= 2.0 or not pv or pv <= 0 or not d or d <= 0 or h is None:
             continue
         kept += 1
         o = by.setdefault(r["desig"], {"desig": r["desig"], "number": r["number"], "name": r["name"],
@@ -58,7 +58,7 @@ def spitzer_objects(max_a=2.0):
                      "pv": math.exp(statistics.fmean(math.log(x) for x in o["pv"])),
                      "h": statistics.fmean(o["h"]),
                      "d_km": math.exp(statistics.fmean(math.log(x) for x in o["d"])),
-                     "snr": max(o["snr"]), "n_rows": len(o["pv"])})
+                     "snr": max(o["snr"])})
     return objs, {"rows": len(rows), "rows_kept": kept, "objects": len(objs)}
 
 
@@ -99,30 +99,7 @@ def card_measured_albedo_by_class():
 
 def compute():
     """The constants priors.toml takes from this script."""
-    sb = Sbdb()
-    nh = load_nhats()
-    objs, counts = spitzer_objects()
-    pvs = [o["pv"] for o in objs]
-    lab = labels_by_pdes()
-    by_class = {c: [] for c in CLASS4}
-    for o in objs:
-        pdes = sb.resolve(o["number"], o["desig"], o["name"])
-        if pdes in lab and lab[pdes][2]:
-            by_class[lab[pdes][0]].append(o["pv"])
-    members = [d for d in sorted(nh) if d in sb.rows]
-    hs = [x for x in (fl(sb.get(d, "H_sigma")) for d in members) if x is not None]
-    return {
-        "rows": counts["rows"], "rows_kept": counts["rows_kept"], "objects": counts["objects"],
-        "p": list(P_GRID), "pv": quantile_table(pvs),
-        "by_class": {c: {"n": len(v), "pv": quantile_table(v)} for c, v in by_class.items()},
-        "n_h25": sum(1 for o in objs if o["h"] >= 25), "n_h24": sum(1 for o in objs if o["h"] >= 24),
-        "h_max": max(o["h"] for o in objs), "h_median": statistics.median(o["h"] for o in objs),
-        "n_above_1": sum(1 for x in pvs if x > 1),
-        "h_sigma_median": statistics.median(hs), "h_sigma_n": len(hs), "n_members": len(nh),
-        "h_sigma_p10": quantile(hs, .10), "h_sigma_p90": quantile(hs, .90),
-        "n_no_h": sum(1 for d in members if sb.h(d) is None),
-        "card_measured": {c: sum(1 for m in card_measured_albedo_by_class()[0] if m[4] == c) for c in CLASS4},
-    }
+    return derive(Report("reflectivity"))
 
 
 def fmt(x, nd=3):
@@ -131,6 +108,11 @@ def fmt(x, nd=3):
 
 def main(write=True, echo=True):
     rep = Report("reflectivity")
+    derive(rep)
+    return rep.close(write=write, echo=echo)
+
+
+def derive(rep):
     sb = Sbdb()
     nh = load_nhats()
     objs, counts = spitzer_objects()
@@ -310,7 +292,18 @@ def main(write=True, echo=True):
         trows.append([f"{h:.1f}"] + [f"{quantile(ds, p):.1f}" for p in (.05, .25, .5, .75, .95)]
                      + [f"{quantile(ds, .95) / quantile(ds, .05):.1f}"])
     rep.table(["H", "5%", "25%", "50%", "75%", "95%", "95%/5%"], trows)
-    return rep.close(write=write, echo=echo)
+    return {
+        "rows": counts["rows"], "rows_kept": counts["rows_kept"], "objects": counts["objects"],
+        "p": list(P_GRID), "pv": quantile_table(pvs),
+        "by_class": {c: {"n": len(v), "pv": quantile_table(v)} for c, v in tabs.items()},
+        "n_h25": sum(1 for o in objs if o["h"] >= 25), "n_h24": sum(1 for o in objs if o["h"] >= 24),
+        "h_max": max(o["h"] for o in objs), "h_median": statistics.median(o["h"] for o in objs),
+        "n_above_1": sum(1 for x in pvs if x > 1),
+        "h_sigma_median": statistics.median(hs), "h_sigma_n": len(hs), "n_members": len(nh),
+        "h_sigma_p10": quantile(hs, .10), "h_sigma_p90": quantile(hs, .90),
+        "n_no_h": sum(1 for d in members if sb.h(d) is None),
+        "card_measured": {c: len(by_cls[c]) for c in CLASS4},
+    }
 
 
 def _interp_log(p, x, u):

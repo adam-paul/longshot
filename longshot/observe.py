@@ -1,7 +1,5 @@
 """The best next observation: the one that would settle the most, per method/v0_1/observe.toml.
 
-    records = observe.apply(records)      # stage 4: fills record.observe (needs record.missions)
-
     gain = H2(p) - q x H2(p / q)   bits
 
 p is the share of the object's joint draws that pass every gate of a mission,
@@ -12,8 +10,7 @@ record.missions, which counted them from the same draws.
                       label, mission_label, gate_label, gate_p} or None
     window = {start, end, peak_mag, pointable, as_of} or None
     tier = "pointable" | "survey_only" | "none": what kind of window JPL lists; it leads the ranking
-    unchecked = the sources not checked for the row the observation would settle. The entry lists them once,
-      beside the observation; text does not repeat them
+    unchecked = the sources not checked for the row the observation would settle; in the data only
     label, mission_label, gate_label = the observation's, the mission's and the gate's names (observe.toml,
     missions.toml); gate_p = the gate's chance now, as record.missions holds it
 
@@ -25,7 +22,6 @@ from __future__ import annotations
 import math
 
 from longshot import draws as draws_mod
-from longshot import method as method_mod
 from longshot.method import Method
 from longshot.types import ObjectRecord
 
@@ -109,7 +105,6 @@ def best(record: ObjectRecord, m: Method) -> dict | None:
     label = m.missions[mission]["label"]
     text = f"{obs['label']}, to settle \"{gate['label']}\" for {label[:1].lower() + label[1:]}."
     # The row behind the gate may have a source nobody looked at: the measurement may already exist there.
-    # observe.unchecked carries them; the row and the entry name them, so the text does not.
     row = record.rows.get(ROW_OF_GATE.get(gate["id"], ""))
     unchecked = list(row.unchecked) if row is not None else []
     return {
@@ -120,24 +115,14 @@ def best(record: ObjectRecord, m: Method) -> dict | None:
     }
 
 
-def apply_one(record: ObjectRecord, d, m: Method) -> ObjectRecord:
+def apply_one(record: ObjectRecord, d, m: Method) -> None:
     record.observe = best(record, m)
-    return record
-
-
-def apply(records: list[ObjectRecord], m: Method | None = None) -> list[ObjectRecord]:
-    """Stage 4: the best next observation for each untested object."""
-    m = m or method_mod.load()
-    for r in records:
-        apply_one(r, None, m)
-    return records
 
 
 def rank_key(observe: dict, key: str) -> tuple:
     """Sort key for one record's observe block (observe.toml [rank]): asteroids a telescope can be pointed at
     first, then those only a survey could recover, then those with no window; within each, the year the window
-    opens, then the largest gain, then the earliest window, then the key. Takes the block as a dict, so the
-    site generator can use it too."""
+    opens, then the largest gain, then the earliest window, then the key."""
     w = observe.get("window") or {}
     kind = observe.get("tier") or tier(observe.get("window"))
     start = w.get("start") or "9999"
@@ -145,6 +130,6 @@ def rank_key(observe: dict, key: str) -> tuple:
 
 
 def ranked(records: list[ObjectRecord]) -> list[ObjectRecord]:
-    """The order of list/observe.html (observe.toml [rank])."""
+    """The order of Observe next (observe.toml [rank])."""
     have = [r for r in records if r.observe]
     return sorted(have, key=lambda r: rank_key(r.observe, r.key))

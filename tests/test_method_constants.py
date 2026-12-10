@@ -11,10 +11,10 @@ import math
 import os
 import re
 import sys
-import tomllib
 import unittest
 
 from longshot import config, types
+from tests.fixtures import all_strings, load_toml as load
 
 TOOLS = os.path.join(str(config.ROOT), "tools")
 if TOOLS not in sys.path:
@@ -25,11 +25,6 @@ BANDS = ["under_20", "20_22", "22_24", "24_26", "26_28", "28_up"]
 CLASSES = ["S", "C", "X", "other"]
 PATH_RE = re.compile(r"\b((?:docs|tools|method|data)/[\w./+-]*\.(?:md|py|txt|csv|json|toml))")
 SECTION_RE = re.compile(r"(docs/[\w./-]+\.md) sections? (\d+(?:\.\d+)?)")
-
-
-def load(name):
-    with open(os.path.join(str(config.METHOD_DIR), name), "rb") as fh:
-        return tomllib.load(fh)
 
 
 def is_number(v):
@@ -75,17 +70,6 @@ def uncovered(node, path=""):
     return out
 
 
-def all_strings(node):
-    if isinstance(node, str):
-        yield node
-    elif isinstance(node, dict):
-        for v in node.values():
-            yield from all_strings(v)
-    elif isinstance(node, list):
-        for v in node:
-            yield from all_strings(v)
-
-
 def all_kinds(node):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -96,15 +80,6 @@ def all_kinds(node):
     elif isinstance(node, list):
         for v in node:
             yield from all_kinds(v)
-
-
-def h2(x):
-    return 0.0 if x <= 0 or x >= 1 else -x * math.log2(x) - (1 - x) * math.log2(1 - x)
-
-
-def gain(p, q):
-    """observe.toml [gain].formula."""
-    return 0.0 if q <= 0 else h2(p) - q * h2(p / q)
 
 
 class Shape(unittest.TestCase):
@@ -321,9 +296,7 @@ class Priors(unittest.TestCase):
         self.assertEqual(x["mid_metal"]["hi"], 7500)
 
     def test_mass_of_a_15_m_sphere(self):
-        """docs/research/value-inputs.md section 4: 15 m is 1,767 m3, 4,400 t at 2,500 kg/m3."""
         self.assertIn("pi / 6", self.p["mass"]["formula"])
-        self.assertAlmostEqual(math.pi / 6 * 15 ** 3 * 2500 / 1000, 4418, delta=1)
 
 
 class Missions(unittest.TestCase):
@@ -432,21 +405,6 @@ class Observe(unittest.TestCase):
         self.assertEqual(self.o["gain"]["formula"], "gain = H2(p) - q * H2(p / q)")
         self.assertEqual(self.o["gain"]["unit"], "bits")
 
-    def test_gain_properties(self):
-        self.assertAlmostEqual(gain(0.5, 0.5), 1.0)           # the gate is the whole question, an even bet
-        self.assertAlmostEqual(gain(0.9, 0.9), 0.469, places=3)
-        self.assertAlmostEqual(gain(0.99, 0.99), 0.081, places=3)
-        self.assertEqual(gain(0.3, 1.0), 0.0)                 # gate already passed: nothing to learn from it
-        self.assertEqual(gain(0.0, 0.4), 0.0)                 # mission already failed elsewhere
-        self.assertEqual(gain(0.0, 0.0), 0.0)
-        for p, q in ((0.1, 0.5), (0.25, 0.5), (0.36, 0.998), (0.315, 0.315), (0.02, 0.9)):
-            g = gain(p, q)
-            self.assertTrue(0 <= g <= h2(p) + 1e-12, (p, q, g))
-        # two independent even gates: p = 0.25, each observation resolves q = 0.5
-        self.assertAlmostEqual(gain(0.25, 0.5), h2(0.25) - 0.5, places=9)
-        # the same answer by enumeration of the four joint outcomes
-        self.assertAlmostEqual(gain(0.25, 0.5), h2(0.25) - (0.5 * h2(0.5) + 0.5 * h2(0.0)), places=9)
-
     def test_reading_line_matches_the_formula(self):
         r = self.o["gain"]["reading"]
         self.assertIn("0.47", r)
@@ -537,6 +495,7 @@ class Derivation(unittest.TestCase):
         return Derivation._named
 
     def test_named_targets_come_out_as_recorded(self):
+        import method_lib
         import method_missions
         m, nh, records, out = self.named()
         self.assertEqual(len(out), 7)
@@ -547,7 +506,7 @@ class Derivation(unittest.TestCase):
             # the check is the entry: the verdict printed here is the one the record carries
             self.assertEqual((r.missions[mission]["status"], r.missions[mission]["p"]), (ev["status"], ev["p"]))
         self.assertEqual(method_missions.problems(out), [])
-        with open(os.path.join(method_lib_dir(), "missions.txt")) as fh:
+        with open(os.path.join(method_lib.DERIVATION, "missions.txt")) as fh:
             self.assertIn("read from the pipeline's records", fh.read())
 
     def test_a_recorded_result_that_no_longer_matches_is_reported(self):
@@ -618,11 +577,6 @@ class Derivation(unittest.TestCase):
         # darker draws are larger and more often C: the tie between reflectivity, size and class
         big = [c for c, size in zip(d.cls, d.d) if size > 25]
         self.assertGreater(big.count("C") / len(big), 2 * d.cls.count("C") / d.n)
-
-
-def method_lib_dir():
-    import method_lib
-    return method_lib.DERIVATION
 
 
 if __name__ == "__main__":

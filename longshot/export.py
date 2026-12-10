@@ -1,6 +1,6 @@
 """Records -> build/records.jsonl, and the field file, its manifest and the keys file (docs/mvp.md section 5).
 
-    assets = export.write(records)        # {"records", "field_manifest", "field", "keys"}
+    assets = export.write(records, build_dir, dist_dir)        # {"records", "field_manifest", "field", "keys"}
 
 The field file holds the columns the first screen draws with, from any source
 (every source is cited on the method page):
@@ -43,7 +43,6 @@ from pathlib import Path
 
 from longshot import config
 from longshot import draws as draws_mod
-from longshot import ledger as ledger_mod
 from longshot import method as method_mod
 from longshot import shape
 from longshot.method import Method
@@ -65,18 +64,13 @@ STATE_ROWS = ("size", "spin", "surface", "push")       # two bits each, size in 
 STATE_CODE = {"unchecked": 0, "prior": 1, "limit": 2, "measured": 3}
 STATUS_CODE = {"fail": 0, "untested": 1, "pass": 2}
 GATE_YES, GATE_NO, GATE_NONE = 255, 254, 253    # a condition's byte; 0 to 100 is an estimated chance, in percent
-SIZE_ROWS = ("size", "surface")             # the rows whose facts go into a size
 
 
 # --------------------------------------------------------------------------
 # records.jsonl
 
-def record_dict(record: ObjectRecord) -> dict:
-    return dataclasses.asdict(record)
-
-
 def dumps(record: ObjectRecord) -> str:
-    return json.dumps(record_dict(record), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return json.dumps(dataclasses.asdict(record),ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def _write_bytes(path: Path, data: bytes) -> None:
@@ -86,26 +80,25 @@ def _write_bytes(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def write_records(records: list[ObjectRecord], path: Path | None = None) -> Path:
+def write_records(records: list[ObjectRecord], path: Path) -> Path:
     """One ObjectRecord per line, sorted by key."""
-    path = Path(path or config.BUILD / "records.jsonl")
     lines = [dumps(r) + "\n" for r in sorted(records, key=lambda r: r.key)]
     _write_bytes(path, "".join(lines).encode("utf-8"))
     return path
 
 
-def read_records(path: Path | None = None) -> list[ObjectRecord]:
+def from_plain(raw: dict) -> ObjectRecord:
+    """A plain record back into an ObjectRecord; raw is left as it was."""
+    rows = {name: Row(**{**row, "facts": [Fact(**f) for f in row.get("facts", [])]}) for name, row in raw["rows"].items()}
+    return ObjectRecord(**{**raw, "rows": rows})
+
+
+def read_records(path: Path | str) -> list[ObjectRecord]:
     """records.jsonl or ledger.jsonl back into ObjectRecords."""
-    path = Path(path or config.BUILD / "records.jsonl")
     out = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            if not line.strip():
-                continue
-            raw = json.loads(line)
-            raw["rows"] = {name: Row(**{**row, "facts": [Fact(**f) for f in row.get("facts", [])]})
-                           for name, row in raw["rows"].items()}
-            out.append(ObjectRecord(**raw))
+            out.append(from_plain(json.loads(line)))
     return out
 
 
@@ -233,16 +226,14 @@ def measured_m(record: ObjectRecord) -> float | None:
     return float(f.value) * (1000.0 if f.unit == "km" else 1.0) if f is not None else None
 
 
-def field_row(record: ObjectRecord, m: Method | None = None) -> dict | None:
+def field_row(record: ObjectRecord, m: Method) -> dict | None:
     """One object's values for every column (field_columns(m)), or None when it has no size or no delta-v to place it by.
     A measured size is plotted at its value (size_q50), not at the middle of its draws."""
-    m = m or method_mod.load()
     size = _size(record)
     measured = measured_m(record) if size is not None else None
     if measured is not None:
         size = {**size, "q50": measured}
-    dv = next((f for f in record.rows["reach"].facts if (f.label or "").casefold().startswith("delta-v")
-               and f.unit == "km/s" and f.kind == "value" and draws_mod.is_num(f.value)), None)
+    dv = _dv(record)
     if dv is None or size is None:
         return None
     state = 0
@@ -259,7 +250,7 @@ def field_row(record: ObjectRecord, m: Method | None = None) -> dict | None:
             per_type[f"g_{mid}_{g['id']}"] = _gate_byte(held.get(g["id"]))
     return {
         **per_type,
-        "dv": float(dv.value),
+        "dv": dv,
         "size_q50": size["q50"], "size_q05": size["q05"], "size_q95": size["q95"],
         "period_s": period_s(record),
         "state": state,
@@ -284,22 +275,6 @@ def pack(columns: dict[str, list], spec: tuple = COLUMNS) -> tuple[bytes, list[d
     return bytes(blob), listing
 
 
-def read_field(manifest_path: Path) -> tuple[dict, dict[str, list], list]:
-    """A pure-Python reader: manifest path -> (manifest, {column: values}, keys)."""
-    manifest_path = Path(manifest_path)
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    blob = (manifest_path.parent / manifest["file"]).read_bytes()
-    n, cols = manifest["n"], {}
-    for col in manifest["columns"]:
-        code, size = TYPES[col["type"]]
-        end = col["offset"] + n * size
-        if end > len(blob):
-            raise ValueError(f"column {col['name']} runs to byte {end}, the file has {len(blob)}")
-        cols[col["name"]] = list(struct.unpack_from(f"<{n}{code}", blob, col["offset"]))
-    keys = json.loads((manifest_path.parent / manifest["keys_file"]).read_text(encoding="utf-8"))
-    return manifest, cols, keys
-
-
 def counts(records: list[ObjectRecord], placed: list[ObjectRecord], columns: dict[str, list]) -> dict:
     by_row = {row: {s: 0 for s in STATE_CODE} for row in ROWS}
     missions = {}
@@ -320,9 +295,8 @@ def counts(records: list[ObjectRecord], placed: list[ObjectRecord], columns: dic
     }
 
 
-def write_field(records: list[ObjectRecord], data_dir: Path | None = None, m: Method | None = None) -> dict:
+def write_field(records: list[ObjectRecord], data_dir: Path, m: Method | None = None) -> dict:
     """Write field.<hash>.bin, keys.<hash>.json and field.json into data_dir; return the manifest."""
-    data_dir = Path(data_dir or config.DIST / "data")
     m = m or method_mod.load()
     spec = field_columns(m)
     ordered = sorted(records, key=lambda r: r.key)
@@ -354,20 +328,14 @@ def write_field(records: list[ObjectRecord], data_dir: Path | None = None, m: Me
         # Not drawn (no size to place them by), but they have pages: search must still find them.
         "unplaced": unplaced,
     }
-    data_dir.mkdir(parents=True, exist_ok=True)
-    for old in list(data_dir.glob("field.*.bin")) + list(data_dir.glob("keys.*.json")):
-        if old.name not in (field_name, keys_name):
-            old.unlink()
     _write_bytes(data_dir / field_name, blob)
     _write_bytes(data_dir / keys_name, keys_bytes)
     _write_bytes(data_dir / "field.json", (json.dumps(manifest, indent=1) + "\n").encode("utf-8"))
     return manifest
 
 
-def write(records: list[ObjectRecord], build_dir: Path | None = None, dist_dir: Path | None = None) -> dict:
+def write(records: list[ObjectRecord], build_dir: Path, dist_dir: Path) -> dict:
     """Stage 8. Returns the asset URLs, relative to the site root, and the path of records.jsonl."""
-    build_dir = Path(build_dir or config.BUILD)
-    dist_dir = Path(dist_dir or config.DIST)
     records_path = write_records(records, build_dir / "records.jsonl")
     manifest = write_field(records, dist_dir / "data")
     return {

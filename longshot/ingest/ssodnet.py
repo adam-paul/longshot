@@ -24,8 +24,6 @@ from longshot.ingest._common import IngestError, iso_date, num, parse_json, read
 from longshot.types import Claim, Coverage, Source
 
 SOURCE_ID = "ssodnet"
-ROWS = ("size", "spin", "surface", "push")
-COMPUTED = "Computed"
 
 # Module attributes so a test can point them elsewhere.
 LIVE_CARDS = config.SSODNET_LIVE_CARDS
@@ -162,9 +160,6 @@ def _state() -> tuple[dict[str, dict], dict[str, dict], frozenset[str]]:
 def _cards() -> dict[str, dict]:
     """{key: {card, path, edition, retrieved}} for every card on disk that names a known object."""
     return _state()[0]
-
-
-_cards.cache_clear = _state.cache_clear          # longshot.ingest.reset() clears by this name
 
 
 def source() -> Source:
@@ -352,13 +347,13 @@ def load() -> tuple[list[Claim], list[Coverage]]:
         rec = cards.get(key)
         if rec is None:
             reason = _why_unchecked(index.identity(key).pdes, journal, status, unreadable)
-            for row in ROWS:
+            for row in _ROW_PROPS:
                 coverage.append(Coverage(key=key, row=row, source=SOURCE_ID, outcome="unchecked", reason=reason))
             continue
         mine = claims_from_card(key, rec["card"])
         claims += mine
         props = {c.prop for c in mine}
-        for row in ROWS:
+        for row in _ROW_PROPS:
             found = any(p in props for p in _ROW_PROPS[row])
             coverage.append(Coverage(key=key, row=row, source=SOURCE_ID, outcome="found" if found else "absent"))
     return claims, coverage

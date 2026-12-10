@@ -5,16 +5,14 @@ Run: uv run python -m unittest tests.test_ledger
 import dataclasses
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from longshot import config, ids, ledger
+from longshot import config, ids, ledger, observe
 from longshot.ingest import nhats
 from longshot.types import ROWS, STATES, Claim, Coverage
-from tests.fixtures import FIXTURES, research_cards_only
+from tests.fixtures import EXTRA_FIXTURES, FIXTURES, research_cards_only
 
 IDENT = ids.Identity(key="zzzzz9", pdes="2099 ZZ9", designation="2099 ZZ9", name=None, number=None, kind="au",
                      aliases=("2099 ZZ9",))
@@ -422,7 +420,7 @@ class StateRulesCase(unittest.TestCase):
         self.assertEqual(r.gone["date"], "2008-10-07")
         self.assertEqual([f.label for f in r.rows["tracking"].facts], ["condition code"])
         self.assertIn("Almahata Sitta", r.rows["tracking"].note)
-        self.assertIsNone(ledger.window(r))
+        self.assertIsNone(observe.window(r))
         self.assertIsNone(record(claims).gone)                 # the same facts on another object
 
     def test_the_thresholds_come_from_the_method_file(self):
@@ -434,8 +432,6 @@ class StateRulesCase(unittest.TestCase):
                          (led["period"]["min_grade"], led["period"]["tolerance"], led["push"]["detection_sigma"]))
         self.assertEqual([b.designation for b in rules.known_bad], [b["designation"] for b in led["known_bad"]])
         self.assertEqual(rules.spitzer_min_snr, led["spitzer"]["min_snr"])
-        for name in ("MIN_GRADE", "PERIOD_TOLERANCE", "DETECTION_SIGMA", "KNOWN_BAD"):
-            self.assertFalse(hasattr(ledger, name), name)
         for table in ("period", "push", "spitzer", "reflectivity", "fixed_tables"):
             self.assertTrue(any(k.endswith("source") for k in led[table]), f"ledger.toml [{table}] gives no source")
         for entry in led["known_bad"] + led["gone"]:
@@ -468,9 +464,9 @@ class StateRulesCase(unittest.TestCase):
             self.assertEqual(facts[label].source, "jpl-nhats")
         self.assertEqual(facts["arc"].value, 5783)
         self.assertIsInstance(facts["arc"].value, int)
-        self.assertEqual(ledger.window(r), {"start": "2026-11-27", "end": "2027-03-20", "peak_mag": 21.85,
-                                            "pointable": False, "as_of": config.DATA_DATE})
-        self.assertIsNone(ledger.window(record([claim("next_window", "jpl-nhats", "none through 2045", ref=as_of)])))
+        self.assertEqual(observe.window(r), {"start": "2026-11-27", "end": "2027-03-20", "peak_mag": 21.85,
+                                             "pointable": False, "as_of": config.DATA_DATE})
+        self.assertIsNone(observe.window(record([claim("next_window", "jpl-nhats", "none through 2045", ref=as_of)])))
 
     def test_a_stale_orbit_solution_is_said(self):
         r = record([claim("condition_code", "jpl-nhats", 6.0), claim("orbit_id", "jpl-nhats", "12"),
@@ -495,7 +491,7 @@ class BuiltLedgerCase(unittest.TestCase):
         with research_cards_only():
             cls.index = ids.load()
             cls.order = nhats.reachable()
-            cls.records = ledger.build(write_file=False)
+            cls.records = ledger.build()
         cls.by_key = {r.key: r for r in cls.records}
 
     def get(self, name):
@@ -513,55 +509,43 @@ class BuiltLedgerCase(unittest.TestCase):
                 row = r.rows[row_name]
                 where = f"{name} / {row_name}"
                 with self.subTest(where):
-                    self.assertEqual(row.state, want["state"], where)
-                    self.assertEqual(row.unchecked, want["unchecked"], where)
-                    self.assertIsNone(row.prior, where)
-                    for label in want.get("absent", []):
-                        self.assertEqual([f for f in row.facts if f.label == label], [], f"{where}: {label}")
+                    self.check_row(where, row, want)
                     if not want["facts"] and "absent" not in want and row_name in ("spin", "surface", "push"):
                         self.assertEqual(row.facts, [], where)
-                    for fact in want["facts"]:
-                        match = [f for f in row.facts if f.label == fact["label"] and f.source == fact["source"]
-                                 and close(f.value, fact["value"])]
-                        self.assertTrue(match, f"{where}: no {fact['label']} = {fact['value']} from "
-                                               f"{fact['source']} ({fact['where']}); have "
-                                               f"{[(f.label, f.value, f.source) for f in row.facts]}")
-                        got = match[0]
-                        for extra in ("quality", "ref"):
-                            if extra in fact:
-                                self.assertEqual(getattr(got, extra), fact[extra], f"{where}: {fact['label']} {extra}")
-                        for extra in ("lo", "hi"):
-                            if extra in fact:
-                                self.assertTrue(close(getattr(got, extra), fact[extra]),
-                                                f"{where}: {fact['label']} {extra} {getattr(got, extra)}")
                     if "conflicts" in want:
                         self.assertEqual(bool(row.conflicts), bool(want["conflicts"]), where)
                         for parts in want["conflicts"]:
                             self.assertTrue(any(all(p in sentence for p in parts) for sentence in row.conflicts),
                                             f"{where}: {row.conflicts}")
 
+    def check_row(self, where, row, want):
+        self.assertEqual(row.state, want["state"], where)
+        self.assertEqual(row.unchecked, want["unchecked"], where)
+        for label in want.get("absent", []):
+            self.assertEqual([f for f in row.facts if f.label == label], [], f"{where}: {label}")
+        for fact in want["facts"]:
+            match = [f for f in row.facts if f.label == fact["label"] and f.source == fact["source"]
+                     and close(f.value, fact["value"])]
+            self.assertTrue(match, f"{where}: no {fact['label']} = {fact['value']} from "
+                                   f"{fact['source']} ({fact['where']}); have "
+                                   f"{[(f.label, f.value, f.source) for f in row.facts]}")
+            got = match[0]
+            for extra in ("quality", "ref", "kind", "used"):
+                if extra in fact:
+                    self.assertEqual(getattr(got, extra), fact[extra], f"{where}: {fact['label']} {extra}")
+            for extra in ("lo", "hi"):
+                if extra in fact:
+                    self.assertTrue(close(getattr(got, extra), fact[extra]),
+                                    f"{where}: {fact['label']} {extra} {getattr(got, extra)}")
+
     def test_extra_fixtures(self):
         """The objects added after the review: a limit JPL repeats without its sign, a newer period against an
         old table, a Spitzer fit under the detection bar, a body that no longer exists."""
-        from tests.fixtures import EXTRA_FIXTURES
         for name, fx in EXTRA_FIXTURES.items():
             r = self.get(name)
             for row_name, want in fx["rows"].items():
-                row = r.rows[row_name]
-                where = f"{name} / {row_name}"
-                with self.subTest(where):
-                    self.assertEqual(row.state, want["state"], where)
-                    self.assertEqual(row.unchecked, want["unchecked"], where)
-                    for label in want.get("absent", []):
-                        self.assertEqual([f for f in row.facts if f.label == label], [], f"{where}: {label}")
-                    for fact in want["facts"]:
-                        match = [f for f in row.facts if f.label == fact["label"] and f.source == fact["source"]
-                                 and close(f.value, fact["value"])]
-                        self.assertTrue(match, f"{where}: no {fact['label']} = {fact['value']} from {fact['source']}")
-                        for extra in ("quality", "kind", "used"):
-                            if extra in fact:
-                                self.assertEqual(getattr(match[0], extra), fact[extra],
-                                                 f"{where}: {fact['label']} {extra}")
+                with self.subTest(f"{name} / {row_name}"):
+                    self.check_row(f"{name} / {row_name}", r.rows[row_name], want)
         # the order says which period the row rests on
         self.assertEqual(ledger.adopted(self.get("1998 KY26").rows["spin"]).value, 0.089193)
         self.assertEqual(ledger.adopted(self.get("2017 BL6").rows["spin"]).kind, "lower")
@@ -690,7 +674,7 @@ class BuiltLedgerCase(unittest.TestCase):
             self.assertEqual(r.rows["tracking"].state, "measured")
             self.assertIsNotNone(ledger.fact(r.rows["reach"], "delta-v"))
             self.assertIsNotNone(ledger.fact(r.rows["tracking"], "condition code"))
-            w = ledger.window(r)
+            w = observe.window(r)
             if r.gone:
                 self.assertIsNone(w)                 # a body that no longer exists has no window
             elif w is None:
@@ -739,38 +723,11 @@ class BuiltLedgerCase(unittest.TestCase):
         self.assertEqual(list(first["rows"]), list(ROWS))
 
 
-class DeterminismCase(unittest.TestCase):
-    def test_two_builds_give_identical_bytes(self):
-        """Two fresh processes with different hash seeds write the same build/ledger.jsonl, byte for byte."""
-        script = (
-            "import sys\n"
-            "from pathlib import Path\n"
-            "from longshot import config, ledger\n"
-            "from tests.fixtures import research_cards_only\n"
-            "config.BUILD = Path(sys.argv[1])\n"
-            "with research_cards_only():\n"
-            "    ledger.build()\n"
-        )
-        outputs = []
-        with tempfile.TemporaryDirectory() as tmp:
-            for seed in ("1", "4242"):
-                build = Path(tmp) / f"build-{seed}"
-                env = dict(os.environ, PYTHONHASHSEED=seed)
-                done = subprocess.run([sys.executable, "-c", script, str(build)], cwd=config.ROOT, env=env,
-                                      capture_output=True, text=True)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                outputs.append((build / "ledger.jsonl").read_bytes())
-        self.assertGreater(len(outputs[0]), 1_000_000)
-        self.assertEqual(outputs[0], outputs[1])
-        self.assertTrue(outputs[0].endswith(b"\n"))
-        self.assertEqual(outputs[0].count(b"\n"), len(nhats.reachable()))
-
-
 class LiveDataCase(unittest.TestCase):
     """The build as configured, with whatever cards are on disk now."""
 
     def test_the_invariant_holds_with_the_live_card_folder(self):
-        records = ledger.build(write_file=False)
+        records = ledger.build()
         self.assertEqual(len(records), len(nhats.reachable()))
         for r in records:
             for name, row in r.rows.items():

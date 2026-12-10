@@ -311,7 +311,7 @@ Five rungs, in `longshot/types.py` order. Each is measured, a prior, or unknown.
 | Anything in it | sampled (the analysis); estimated from class and brightness; from its size, where that is measured and the class is not; from brightness alone | the surface and size rows, the returned sample |
 | Brought back | done three times, by space agencies; not yet attempted; proposed | size range and spin against the record below |
 
-A rung says what the rows above it do not. The orbit code's window, the trip's days, the size and mass ranges, the period and the price tag's sentences are each printed once, in their row or block; before the review of 2026-11-25 every entry printed at least one of them twice. A source that was not checked is named once, in its row; since the design pass of 2026-11-26 the rungs and the mission conditions call the value estimated and do not name the source again (an entry had named the lightcurve database six times). Tianwen-2 is named on the second rung, with the source of the size: "Kamoʻoalewa (18 ± 2 m, measured by JWST)". The same 18 ± 2 m is on Kamoʻoalewa's own size row, from `registry/curated.toml`.
+A rung says what the rows above it do not. The orbit code's window, the trip's days, the size and mass ranges, the period and the price tag's sentences are each printed once, in their row or block; before the review of 2026-11-25 every entry printed at least one of them twice. A rung or a mission condition that rests on a row a source was not checked for calls the value estimated. Tianwen-2 is named on the second rung, with the source of the size: "Kamoʻoalewa (18 ± 2 m, measured by JWST)". The same 18 ± 2 m is on Kamoʻoalewa's own size row, from `registry/curated.toml`.
 
 **Spin.** The outward pull at the equator of a sphere equals its gravity at a period of √(3π / (G × density)): 3.01 hours for rock of 1,200 kg/m³, 1.82 hours for 3,300 kg/m³. Faster than that the entry prints the ratio, (limit / period)², as a range: 15 to 40 for Kamoʻoalewa (27.9 minutes), 5,000 to 14,000 for 2022 OB5 (92.5 seconds).
 
@@ -408,25 +408,5 @@ From `verify-capability.md`:
 ## 12. Check of 2026-11-25
 
 `tools/method_check.py` recomputes all five files with no code shared with the scripts that wrote them; `tests/test_method_check.py` spoils each constant in turn and requires the check to fail. Reproduced without change: the reflectivity quantiles and the 0.71 size ratio from the Spitzer table, every unit conversion, every single-draw check, and all three worked examples at 200,000 draws.
-
-Changed:
-
-| File | Was | Now | Why |
-|---|---|---|---|
-| `missions.toml` | 1,300 t "is the largest mass any capture hardware has been sized for" | the top of one design's range; one study read | the claim `verify-capability.md` row 52 corrected, in other words |
-| `missions.toml` | 2022 DC5: 30 m or wider "in every draw", 1.0 | 0.999 of draws | the grid stopped at 1.8 sigma in H; a million random draws give 0.999 |
-| `missions.toml` | 2011 AA37 size 0.998; 2009 BD at 100 t 0.65; 2011 MD 63–817 t | 0.997; 0.64; 64–817 t | the same grid, now 121 steps in H |
-| `missions.toml`, `method.md` | "No spacecraft has touched…", "Nothing has ever enclosed…" | "As of 21 November 2026 we found no…" | `verify-capability.md` objection 14 |
-| `value.toml` | "Nobody buys water in orbit." | "As of 2026-11-21, we found nobody buying water in orbit." | the same objection; the space station's water is launched by its own agencies |
-| `value.toml` | the iron mix "is bounded" | two bracketing mixes, a judgement; what lies outside them is printed | they are not the extremes of measured irons |
-| `value.toml` | iron-rich sentence: "the dollar range is wide because the mix of metals in irons is not settled" | "the dollar figures rest on an assumed mix of metals in irons" | the range is wide mostly from size and grade; the mixes add a factor of 3 |
-| `value.toml` | "a third of colour-based C labels disagree with spectra" | a third of shared objects, on four classes | the source gives no figure for C labels alone |
-| `value.toml` | Z counted with V and A as differentiated (0.44, 0.44, 0.12) | Z counted with D and T as dark (0.43, 0.44, 0.13) | Z is the reddest primitive class; no share used in a draw moves |
-| `value.toml` | iridium and rhodium "trade about 7 and 22 tonnes a year" | mines supply that much | the figures are mine supply |
-| `value.toml` | worked examples without their inputs | `inputs` beside each | an example could not be recomputed from the file |
-| `ladder.toml` | orbit code 5 or better: "good enough to point a telescope at"; worse: "a survey would have to find it again first"; "Next visible…" for any window | the code against the line of 5; one window sentence each for pointable, survey-only and none | JPL's pointing flag and the orbit code disagree for some objects of code 4 to 6 |
-| `ladder.toml` | Tianwen-2's target period in minutes only | minutes and hours | every other fact is in hours |
-| `priors.toml`, `method.md` | joint weights return the central shares "exactly" | to within 0.1 of a percentage point | solved on bin counts, drawn through 21 quantiles |
-| `method.md` | | two more lines under Untested: fainter objects may reflect more; the 15% bound on C fainter than H 26 is unconfirmed | both were in the derivation and not in the document |
 
 Not changed, and open for Adam: dollars on the iron-rich sentence (section 5); the fixed H, L, LL split, when the one survey of small stony asteroids found 8%, 31%, 61% (Sanchez et al. 2024, `source-prior.md`); the spin sentence on the workable rung prints one count where the prior is a range.

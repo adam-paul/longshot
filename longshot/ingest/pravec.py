@@ -21,6 +21,7 @@ from longshot import config, ids
 from longshot.ingest import nhats
 from longshot.ingest._common import (OLDER_THAN_OBJECT, IngestError, first_observed, iso_date, num, read_table, sig,
                                      too_old_for)
+from longshot.ledger import grade_rank
 from longshot.types import Claim, Coverage, Source
 
 SOURCE_ID = "pravec"
@@ -123,11 +124,6 @@ def is_lower_limit(row: dict) -> bool:
     return bool(_LOWER.search(row["remark"]))
 
 
-def _grade_rank(g: str) -> int:
-    """'3' -> 9, '3-' -> 8, '2+' -> 7, '2' -> 6, '2-' -> 5, '1+' -> 4, as longshot.ledger.grade_rank."""
-    return int(g[0]) * 3 + {"": 0, "+": 1, "-": -1}[g[1:]]
-
-
 def remark_grade(row: dict) -> tuple[str | None, str | None]:
     """(grade, the remark's own words) when the remark states a grade; the lower of an 'or' pair."""
     m = _REMARK_U.search(row["remark"])
@@ -135,17 +131,12 @@ def remark_grade(row: dict) -> tuple[str | None, str | None]:
         return None, None
     words = " ".join(m.group(1).split())
     grades = [g.strip() for g in words.split(" or ")]
-    return min(grades, key=_grade_rank), words
-
-
-def grade_of(row: dict) -> str | None:
-    """The grade a row carries: the remark's where it states one, else the U column."""
-    return remark_grade(row)[0] or row["u"]
+    return min(grades, key=grade_rank), words
 
 
 def _rank(row: dict) -> tuple:
-    g = grade_of(row)
-    return (_grade_rank(g) if g else -1, row["last_lc"] or "", row["line"])
+    g = remark_grade(row)[0] or row["u"]
+    return (grade_rank(g) if g else -1, row["last_lc"] or "", row["line"])
 
 
 def claims_for(key: str, rows: list[dict]) -> list[Claim]:

@@ -4,19 +4,16 @@
 
 records      ObjectRecord (or the same as plain dicts), one per reachable asteroid
 sources      {id: Source} (or plain dicts)
-assets       site-root-relative URLs: {"style", "app", "field_manifest"}, and optionally "font" (the
-             B612 file; by default static/fonts/b612-regular.woff2, which this module copies there)
-             and "preload", [(url, "module" | "fetch")]: files the front page will ask for, named in
+assets       site-root-relative URLs: {"style", "app", "field_manifest"}, and optionally
+             "preload", [(url, "module" | "fetch")]: files the front page will ask for, named in
              its head so they load side by side
-tables       the method files (longshot.method.Method); read from method/v0_1 when not given
 
 The generator computes no probability. It counts, sorts and formats. The order of
 Observe next has its home elsewhere and is taken from there (observe.ranked).
 Every source is cited once, on the Method page; an entry names the source beside each value.
 
-Pages, by URL and file (longshot/site/routes.py): / in index.html (the field, with the named asteroids and the
-counts for readers without scripts), /a/<key> in a/<key>.html, /observe in observe.html, /method in method.html. (The record of the site's own predictions is on
-ice: Linear CAP-33.) The two missions are a
+Pages, by URL and file (longshot/site/routes.py): / in index.html (the field, with the named asteroids
+for readers without scripts), /a/<key> in a/<key>.html, /observe in observe.html, /method in method.html. The two missions are a
 filter on the field and its table view, not pages.
 """
 from __future__ import annotations
@@ -29,12 +26,10 @@ import types
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from longshot import export as export_mod
 from longshot import method as method_mod
 from longshot import observe as observe_mod
+from longshot import priors as priors_mod
 from longshot.ingest import nhats as nhats_mod
-
-from longshot.types import Fact, ObjectRecord, Row
 
 from . import routes
 from . import templates as t
@@ -44,11 +39,9 @@ FONTS = Path(__file__).resolve().parent / "static" / "fonts"
 FONT_FILES = ("b612-regular.woff2", "OFL.txt")       # the one font, and its licence beside it
 
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_URL = re.compile(r"https?://\S+")
 
-# The kinds of window that group list/observe.html, in the order observe.ranked puts them.
 # Observe next's three groups, in NHATS's own terms: a dated observing window; lost, so only a survey could recover it;
-# no window through 2045. Each heading carries its count, "Observable (1,393)".
+# no window through 2045. Each heading carries its count, "Observable (1,393)". In the order observe.ranked puts them.
 TIER_HEADS = {"pointable": "Observable", "survey_only": "Survey recovery only", "none": "No window through 2045"}
 
 NOT_CLAIMED = (
@@ -64,25 +57,6 @@ NOT_CLAIMED = (
 
 def _plain(x):
     return dataclasses.asdict(x) if dataclasses.is_dataclass(x) and not isinstance(x, type) else x
-
-
-def _record(d: dict) -> ObjectRecord:
-    """A plain record back into an ObjectRecord, for the pipeline's own rules (export.readout)."""
-    rows = {name: Row(**{**row, "facts": [Fact(**f) for f in row.get("facts", [])]}) for name, row in d["rows"].items()}
-    return ObjectRecord(**{**d, "rows": rows})
-
-
-def _linked(text) -> str:
-    """Escape a line of provenance and make each address in it a link, shown by its host."""
-    out, at = [], 0
-    text = "" if text is None else str(text)
-    for m in _URL.finditer(text):
-        url = m.group().rstrip(".,;)")
-        out.append(t.esc(text[at:m.start()]))
-        out.append(f'<a href="{t.esc(url)}" rel="noopener">{t.esc(urlsplit(url).hostname or url)}</a>')
-        at = m.start() + len(url)
-    out.append(t.esc(text[at:]))
-    return "".join(out)
 
 
 # ---------------------------------------------------------------- front page
@@ -229,22 +203,15 @@ def index_page(recs, assets, data_date, method, readout=None) -> str:
         '</div></aside>\n'
         '</main>'
     )
-    return (
-        t.head(t.SITE, assets, 0, extra)
-        + '<body data-page="field">\n'
-        + t.header(0, data_date, routes.FIELD)
-        + body + "\n"
-        + t.footer(0, data_date, method)        # on a phone the header has no room for the date
-        + f'<script type="module" src="{t.esc(assets["app"])}"></script>\n'
-        + '</body>\n</html>\n'
-    )
+    return t.page(title=t.SITE, body=body, kind="field", depth=0, assets=assets, data_date=data_date, method=method,
+                  current=routes.FIELD, extra=extra, tail=f'<script type="module" src="{t.esc(assets["app"])}"></script>\n')
 
 
 # ---------------------------------------------------------------- entries
 
 def _observations(tables) -> dict:
-    """{observation id: {label, plain}} from observe.toml: its technical name and its plain one."""
-    return {o["id"]: {"label": o["label"], "plain": o.get("plain") or o["label"]} for o in tables.observe.get("observations", [])}
+    """{observation id: label} from observe.toml."""
+    return {o["id"]: o["label"] for o in tables.observe.get("observations", [])}
 
 
 def entry_page(rec, sources, assets, data_date, method, observations=None, gates=None) -> str:
@@ -303,8 +270,6 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
     tiers = {}
     for r in ranked:
         tiers[r["observe"].get("tier")] = tiers.get(r["observe"].get("tier"), 0) + 1
-    # a group's name is defined where it is first met, in the line of links above the tables; its heading is plain
-    head_of = lambda tier, count_html: f'{TIER_HEADS[tier]} ({count_html})'
     groups, rows, tier = [], [], object()                # one table per group: (tier, its rows)
     for i, r in enumerate(ranked, 1):
         o = r["observe"]
@@ -347,7 +312,7 @@ def observe_page(recs, sources, assets, data_date, method, observations=None, ta
     head = "<tr>" + "".join(f'<th scope="col"{NUM if c in NUM_COLS else ""}>{heads.get(c, c)}</th>' for c in OBSERVE_COLS) + "</tr>"
     # each group: its heading, then its own table with its own column headers (sticky while its rows scroll)
     def group(tier, rows):
-        heading = (f'<h2 class="tier">{head_of(tier, f"<span class=n>{t.count(tiers[tier])}</span>")}</h2>'
+        heading = (f'<h2 class="tier">{TIER_HEADS[tier]} (<span class=n>{t.count(tiers[tier])}</span>)</h2>'
                    if tier in TIER_HEADS else "")
         caption = TIER_HEADS.get(tier, "Asteroids with an estimated viability")
         return (f'<section class="ogroup"{f" id={chr(34)}g-{tier}{chr(34)}" if tier in TIER_HEADS else ""}>{heading}'
@@ -383,11 +348,8 @@ NUM_COLS = {"Rank", "Δv (km/s)", "Diameter (m)", "Window opens", "Window closes
 _public = t.public_text      # a line from a method file as a visitor reads it (templates.public_text)
 
 
-_std = t.std          # the method files' plain words in the standard terms (templates.STANDARD)
-
-
 def _pub(text) -> str:
-    return t.esc(_std(_public(text)))
+    return t.esc(t.std(_public(text)))
 
 
 def _untag(html: str) -> str:
@@ -409,10 +371,6 @@ def _tbl(head, rows, cls: str = "", num=()) -> str:
     return f'<table class="tbl mt{" " + cls if cls else ""}">{hd}<tbody>{"".join(body)}</tbody></table>'
 
 
-def _cite(text) -> str:
-    return f'<p class="cite">{_linked(text)}</p>' if text else ""
-
-
 # How the method set a figure. "measured" is the state word for an asteroid's value, so a constant computed from
 # the data is "Derived".
 PROVENANCE = {"quoted": "Literature", "measured": "Derived", "judgement": "Adopted"}
@@ -421,12 +379,6 @@ PROVENANCE = {"quoted": "Literature", "measured": "Derived", "judgement": "Adopt
 def _prov(kind, cite: str = "") -> str:
     word = PROVENANCE.get(kind, t.cap(_public(kind))) if kind else ""
     return t.esc(word) + (f": {_pub(cite)}" if word and cite else _pub(cite) if cite else "")
-
-
-def _qty(value, unit: str = "") -> str:
-    short = t.UNITS.get(unit or "")
-    shown = t.count(value) if isinstance(value, int) else t.num(value) if t.is_num(value) else _public(value)
-    return t.esc(t.with_unit(shown, short) if short else shown)
 
 
 # The site's own words for a state and a quantity, with the standard terms they stand for. The rest of the site uses
@@ -501,18 +453,6 @@ def _uncertainty(recs, tables) -> str:
 NOT_CRITERIA = {"delta_v": "Δv", "class": "taxonomic class", "tumbling": "tumbling", "spin": "rotation period"}
 
 
-def _density_extremes(m) -> tuple:
-    found = []
-    def walk(tbl):
-        if isinstance(tbl, dict):
-            if t.is_num(tbl.get("lo")) and t.is_num(tbl.get("hi")):
-                found.append((tbl["lo"], tbl["hi"]))
-            for sub in tbl.values():
-                walk(sub)
-    walk(m.priors.get("density") or {})
-    return (min(lo for lo, _ in found), max(hi for _, hi in found)) if found else (None, None)
-
-
 def _missions(m) -> str:
     mis, out = m.missions, []
     for mid in mis["order"]:
@@ -525,7 +465,7 @@ def _missions(m) -> str:
             basis = "".join(f'<li>{t.esc(t.with_unit(t.num(a["value"]), short))}: {_pub(a.get("what"))}</li>'
                             for a in g.get("alternatives", []) if t.is_num(a.get("value")) and _public(a.get("what")))
             rows.append({"id": f"g-{mid}-{g['id']}", "cells": [
-                t.esc(_std(t.condition(_public(g["label"])))), considered,
+                t.esc(t.std(t.condition(_public(g["label"])))), considered,
                 (f"<ul>{basis}</ul>" if basis else "") + (_pub(g["cite"]) if g.get("cite") else ""),
                 _prov(g.get("kind"))]})
         skipped = [NOT_CRITERIA.get(k, _public(k).replace("_", " ")) for k in (spec.get("not_gated") or {})
@@ -542,28 +482,23 @@ def _rules(m) -> str:
     decide = rules.get("decide") or {}
     sigma, factor = decide.get("sigma"), decide.get("no_range_factor")
     grade = (m.ledger.get("period") or {}).get("min_grade")
-    lo, hi = _density_extremes(m)
+    lo, hi = priors_mod.density_ends(m)
     low_albedo = (rules.get("size") or {}).get("min_implied_reflectivity")
     rows = []
-    if t.is_num(sigma) and t.is_num(factor):
-        rows.append(["A measurement decides", f"When it clears the threshold by {t.num(sigma)}σ of its stated "
-                     f"uncertainty, or by a factor of {t.num(factor)} where none is stated"])
+    rows.append(["A measurement decides", f"When it clears the threshold by {t.num(sigma)}σ of its stated "
+                 f"uncertainty, or by a factor of {t.num(factor)} where none is stated"])
     rows.append(["Otherwise", "Probability: the fraction of samples that meet the criterion"])
     rows.append(["Viability", "Viable if every criterion is met; not viable if any is failed; otherwise the "
                  "fraction of samples that meet every criterion"])
-    if grade:
-        rows.append(["Rotation period", t.esc(f"Decides at LCDB quality code U ≥ {_public(str(grade))}, or as a "
-                                              "published period with no quality code")])
-    if t.is_num(lo) and t.is_num(hi):
-        rows.append(["Mass", t.esc(f"Met if the measured diameter's upper end at {t.count(int(hi))} kg/m³ gives a "
-                                   f"mass under the limit; failed if its lower end at {t.count(int(lo))} kg/m³ "
-                                   "gives a mass over it")])
-    if t.is_num(low_albedo):
-        rows.append(["Diameter rejected", f"When it implies a geometric albedo p<sub>V</sub> &lt; {t.num(low_albedo)}"])
+    rows.append(["Rotation period", t.esc(f"Decides at LCDB quality code U ≥ {_public(str(grade))}, or as a "
+                                          "published period with no quality code")])
+    rows.append(["Mass", t.esc(f"Met if the measured diameter's upper end at {t.count(int(hi))} kg/m³ gives a "
+                               f"mass under the limit; failed if its lower end at {t.count(int(lo))} kg/m³ "
+                               "gives a mass over it")])
+    rows.append(["Diameter rejected", f"When it implies a geometric albedo p<sub>V</sub> &lt; {t.num(low_albedo)}"])
     return '<h3 id="m-rules">Decision rules</h3>' + _tbl(None, rows, "mkv")
 
 
-PUSH_NAMES = {"A1": "A1 (radial)", "A2": "A2 (transverse)", "A3": "A3 (normal)", "drift_au_per_myr": "Yarkovsky drift, da/dt"}
 PROP_SAID = {"diameter_m": ("diameter", "m"), "albedo": ("geometric albedo", "")}
 
 
@@ -571,7 +506,7 @@ def _quality(m) -> str:
     led = m.ledger
     period, push = led.get("period") or {}, led.get("push") or {}
     spitzer, refl = led.get("spitzer") or {}, led.get("reflectivity") or {}
-    named = lambda xs: "; ".join(PUSH_NAMES.get(x, x) for x in xs or [])
+    named = lambda xs: "; ".join(t.label("push", t.ledger_mod.LABEL.get(x, x)) for x in xs or [])
     rows = [
         {"id": "l-period-min_grade", "cells": ["Rotation period: minimum LCDB quality code U",
             t.esc(_public(str(period.get("min_grade")))), _prov(period.get("min_grade_kind"), period.get("min_grade_cite"))]},
@@ -702,10 +637,9 @@ def _resources(m) -> str:
     factor = ((v.get("size") or {}).get("diameter_factor") or [None])[0]
     scope = [[w, _pub(t.cap(counted[k]))] for w, k in (("Metal counted", "metal"), ("Metal not counted", "metal_not_counted"),
              ("Water counted", "water"), ("Excluded", "left_out")) if counted.get(k)]
-    if t.is_num(factor):
-        said = "1/3" if abs(factor - 1 / 3) < 1e-3 else t.num(factor)
-        scope.append(["Diameter, low scenario", f"{said} of the estimated diameter: 1998 KY26 and Kamoʻoalewa measured "
-                      "2–3 times smaller than their H-based estimates"])
+    said = "1/3" if abs(factor - 1 / 3) < 1e-3 else t.num(factor)
+    scope.append(["Diameter, low scenario", f"{said} of the estimated diameter: 1998 KY26 and Kamoʻoalewa measured "
+                  "2–3 times smaller than their H-based estimates"])
     content = []
     for key, mat in (v.get("material") or {}).items():
         if not isinstance(mat, dict):
@@ -826,7 +760,7 @@ def _cited_links(text) -> list[str]:
     """Each address in a line of provenance as a link named by its publisher; a second page of one publisher is
     'NASA, page 2'."""
     out, seen, count = [], set(), {}
-    for m in _URL.finditer("" if text is None else str(text)):
+    for m in t._URL_IN.finditer("" if text is None else str(text)):
         url = m.group().rstrip(".,;)")
         if url in seen:
             continue
@@ -851,7 +785,7 @@ def _references(m) -> str:
     if prices.get("url"):
         refs.append(f'{_pub(prices.get("cite") or "")}: {", ".join(_cited_links(prices["url"]))}')
     for f in m.ladder.get("fact", []):
-        if f.get("id") and f.get("source") and _URL.search(str(f["source"])):
+        if f.get("id") and f.get("source") and t._URL_IN.search(str(f["source"])):
             name = f.get("mission") or FLOWN_NAMES.get(f["id"]) or t.cap(f["id"].replace("_", " "))
             refs.append(f'<span id="f-{t.esc(f["id"])}">{t.esc(name)}, as of {t.date(f.get("as_of"))}: '
                         f'{", ".join(_cited_links(f.get("source")))}</span>')
@@ -864,49 +798,44 @@ METHOD_TOC = (("about", "Data and sample"), ("states", "Legend"), ("uncertainty"
               ("not-claimed", "Limitations"), ("sources", "Sources"))
 
 
-def method_page(recs, sources, assets, data_date, method, tables=None) -> str:
-    tables = tables or method_mod.load()
+def method_page(recs, sources, assets, data_date, method, tables) -> str:
     toc = "".join(f'<li><a href="#{a}">{b}</a></li>' for a, b in METHOD_TOC)
-    sec = lambda sid, body: f'<section class="sec" id="{sid}"><h2>{dict(METHOD_TOC)[sid]}</h2>{body}</section>'
-    secs = (
-        sec("about", _data(recs, data_date, method, tables))
-        + sec("states", _legend())
-        + sec("uncertainty", _uncertainty(recs, tables))
-        + sec("missions", _missions(tables))
-        + sec("ledger", _quality(tables))
-        + sec("difficulty", _difficulty(tables))
-        + sec("flown", _precedents(tables))
-        + sec("value", _resources(tables))
-        + sec("observe", _observing(tables))
-        + sec("not-claimed", '<ul class="lim">' + "".join(f"<li>{t.esc(s)}</li>" for s in NOT_CLAIMED) + '</ul>')
-        + sec("sources", '<h3 id="data-sources">Data sources</h3>' + t.sources_table(sorted(sources), sources)
-              + '<h3 id="references">References</h3>' + _references(tables)))
+    secs = [                                             # in METHOD_TOC's order
+        _data(recs, data_date, method, tables),
+        _legend(),
+        _uncertainty(recs, tables),
+        _missions(tables),
+        _quality(tables),
+        _difficulty(tables),
+        _precedents(tables),
+        _resources(tables),
+        _observing(tables),
+        '<ul class="lim">' + "".join(f"<li>{t.esc(s)}</li>" for s in NOT_CLAIMED) + '</ul>',
+        '<h3 id="data-sources">Data sources</h3>' + t.sources_table(sorted(sources), sources)
+        + '<h3 id="references">References</h3>' + _references(tables)]
     body = (f'<main class="page doc"><div class="lhead"><h1>Method</h1></div>'
             f'<details class="toc-m"><summary>On this page</summary><ul>{toc}</ul></details>'
-            f'<div class="body"><nav class="toc" aria-label="On this page"><ul>{toc}</ul></nav>'
-            f'<div class="secs">{t.define(secs, t.TERMS + METHOD_TERMS)}</div></div></main>')
+            + t.define(t._sections(toc, METHOD_TOC, secs), t.TERMS + METHOD_TERMS) + '</main>')
     return t.page(title=f"Method | {t.SITE}", body=body, kind="method", depth=0, assets=assets,
                   data_date=data_date, method=method, current=routes.METHOD)
 
 
 # ---------------------------------------------------------------- entry point
 
-def write_site(records, sources, out_dir, assets, *, data_date=None, method=None,
-               tables=None) -> list[Path]:
+def write_site(records, sources, out_dir, assets) -> list[Path]:
     """Write every page under out_dir, and the font, and return the paths, in a fixed order."""
     recs = [_plain(r) for r in records]
     srcs = {sid: _plain(s) for sid, s in dict(sources).items()}
-    for name in ("style", "app", "field_manifest"):
+    for name in ("style", "app", "field_manifest", "readout"):
         if name not in assets:
             raise ValueError(f"assets is missing {name!r}")
-    if data_date is None or method is None:
-        if not recs:
-            raise ValueError("no records: pass data_date and method")
-        dates = sorted({r["data_date"] for r in recs})
-        if len(dates) > 1:
-            raise ValueError(f"records carry more than one data date: {dates}")
-        data_date = data_date or dates[0]
-        method = method or recs[0]["method"]
+    if not recs:
+        raise ValueError("no records")
+    dates = sorted({r["data_date"] for r in recs})
+    if len(dates) > 1:
+        raise ValueError(f"records carry more than one data date: {dates}")
+    data_date = dates[0]
+    method = recs[0]["method"]
     keys = set()
     for r in recs:
         if not _KEY.fullmatch(r["key"]):
@@ -914,14 +843,12 @@ def write_site(records, sources, out_dir, assets, *, data_date=None, method=None
         if r["key"] in keys:
             raise ValueError(f"duplicate object key: {r['key']!r}")
         keys.add(r["key"])
-    tables = tables or method_mod.load()
-    t.SPIN_SHARES = t.spin_lines(tables.priors["spin"]["thresholds_h"])
+    tables = method_mod.load()
     observations = _observations(tables)
     gates = t.gate_lines(tables.missions)
 
     out = Path(out_dir)
-    readout = assets.get("readout") or export_mod.readout([_record(r) for r in recs], tables)
-    pages = [(routes.file_for(routes.FIELD), index_page(recs, assets, data_date, method, readout))]
+    pages = [(routes.file_for(routes.FIELD), index_page(recs, assets, data_date, method, assets["readout"]))]
     pages += [(routes.file_for(routes.entry(r["key"])), entry_page(r, srcs, assets, data_date, method, observations, gates))
               for r in sorted(recs, key=lambda r: r["key"])]
     pages += [
@@ -934,10 +861,9 @@ def write_site(records, sources, out_dir, assets, *, data_date=None, method=None
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
         written.append(path)
-    if "font" not in assets:                    # the stylesheet names it beside itself: static/fonts/
-        for name in FONT_FILES:
-            path = out / "static" / "fonts" / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(FONTS / name, path)
-            written.append(path)
+    for name in FONT_FILES:                     # the stylesheet names it beside itself: static/fonts/
+        path = out / "static" / "fonts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(FONTS / name, path)
+        written.append(path)
     return written

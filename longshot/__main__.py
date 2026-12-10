@@ -101,7 +101,7 @@ def prune(dist_dir: Path, keep: set[Path]) -> int:
 def first_screen(dist_dir: Path, assets: dict, manifest: dict) -> list[tuple[str, int, int]]:
     """(path, bytes, gzipped bytes) for each file the front page fetches before the field is drawn."""
     from longshot.site import templates
-    paths = ["index.html", assets["style"], assets.get("font", templates.FONT), assets["app"], assets["field"],
+    paths = ["index.html", assets["style"], templates.FONT, assets["app"], assets["field"],
              assets["field_manifest"], f"data/{manifest['file']}", f"data/{manifest['keys_file']}"]
     out = []
     for rel in paths:
@@ -133,7 +133,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     build_dir.mkdir(parents=True, exist_ok=True)
     dist_dir.mkdir(parents=True, exist_ok=True)
 
-    records = ledger.build(write_file=False)
+    records = ledger.build()
     if not records:
         raise BuildError("the reachable list is empty")
     ledger.write(records, build_dir / "ledger.jsonl")
@@ -151,7 +151,6 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     # file is not among them: the app fetches it once the rocks are drawn, so it does not hold up the first frame.
     assets["preload"] = [(assets["field"], "module"), (exported["field_manifest"], "fetch"),
                          (exported["field"], "fetch")]
-    # the front page's readout before anything is selected: the named asteroids and one typical unmeasured one
     assets["readout"] = export.readout(records)
     pages = gen.write_site(records, sources.load(), dist_dir, assets)
     entries = [p for p in pages if p.parent.name == "a"]
@@ -163,14 +162,11 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     write_host_files(dist_dir, keep)
     say(f"site       {sum(1 for p in pages if p.suffix == '.html'):,} pages, {took()}" + (f"; {removed:,} stale files removed" if removed else ""))
 
-    counts = ledger.counts(records)
     screen = first_screen(dist_dir, assets, manifest)
     report = {
         "objects": len(records),
-        "rows": counts,
         "missions": manifest["counts"]["missions"],
         "observe": manifest["counts"]["observe"],
-        "readout": assets["readout"],
         "pages": sum(1 for p in pages if p.suffix == ".html"),
         "entry_pages": len(entries),
         "entry_bytes": sum(p.stat().st_size for p in entries),
@@ -180,7 +176,6 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
                   "keys_bytes": (dist_dir / exported["keys"]).stat().st_size},
         "first_screen": {"files": screen, "bytes": sum(b for _, b, _ in screen), "gzip": sum(g for _, _, g in screen)},
         "data_date": manifest["data_date"], "method": manifest["method"],
-        "build_dir": str(build_dir), "dist_dir": str(dist_dir),
     }
 
     say()
@@ -268,15 +263,14 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--dist", dest="dist_dir", default=None, help="folder for the site (default: dist/)")
     b.add_argument("--quiet", action="store_true", help="print nothing")
     s = sub.add_parser("serve", help="local static server for dist/")
-    s.add_argument("port", nargs="?", type=int, default=8000)
-    s.add_argument("--port", dest="port_flag", type=int, default=None)
+    s.add_argument("--port", type=int, default=8000)
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--dist", dest="dist_dir", default=None)
     args = ap.parse_args(argv)
     if args.command == "build":
         build(args.build_dir, args.dist_dir, out=None if args.quiet else sys.stdout)
         return 0
-    return serve(args.dist_dir, args.port_flag if args.port_flag is not None else args.port, args.host)
+    return serve(args.dist_dir, args.port, args.host)
 
 
 if __name__ == "__main__":

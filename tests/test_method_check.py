@@ -143,22 +143,16 @@ class Bite(unittest.TestCase):
 
     def test_a_wrong_example_figure(self):
         self.m["value"]["example"][1]["metal"]["usd"]["q95"] *= 1.002
-        c = mc.Checks(out=lambda text: None)
-        mc.check_value(c, self.m, self.m["value"]["example"][1]["draws"])
-        self.assertTrue(any("example 2 metal.usd.q95" in f for f in c.failed))
+        self.assertTrue(any("example 2 metal.usd.q95" in f for f in run(mc.check_value, self.m, self.m["value"]["example"][1]["draws"])))
 
     def test_a_sentence_that_misquotes_its_export(self):
         ex = self.m["value"]["example"][0]
         ex["statements"][1] = ex["statements"][1].replace("$8 million", "$6 million")
-        c = mc.Checks(out=lambda text: None)
-        mc.check_value(c, self.m, ex["draws"])
-        self.assertTrue(any("every kilogram, tonne and dollar figure" in f for f in c.failed))
+        self.assertTrue(any("every kilogram, tonne and dollar figure" in f for f in run(mc.check_value, self.m, ex["draws"])))
 
     def test_a_wrong_single_draw(self):
         self.m["value"]["check"][0]["expect"][2]["kg"] *= 1.001
-        c = mc.Checks(out=lambda text: None)
-        mc.check_value(c, self.m, 2000)
-        self.assertTrue(any("stony_measured_size" in f for f in c.failed))
+        self.assertTrue(any("stony_measured_size" in f for f in run(mc.check_value, self.m, 2000)))
 
     def test_two_files_that_disagree(self):
         self.m["value"]["reference_draw"]["pv"][10] = 0.14
@@ -215,7 +209,6 @@ class Fixed(unittest.TestCase):
     def test_examples_carry_their_inputs(self):
         for ex in self.m["value"]["example"]:
             self.assertIn("h", ex["inputs"], ex["id"])
-        sys.path.insert(0, os.path.join(ROOT, "tools"))
         import value_examples
         for ex in self.m["value"]["example"]:
             ref = value_examples.EXAMPLES[ex["id"]]

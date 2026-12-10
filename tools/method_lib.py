@@ -187,7 +187,7 @@ def u_grade(u):
 def load_pravec(sbdb):
     """Pravec's table -> {pdes: (period_h, U)}: for each object the row with the highest grade, the last such row."""
     out = {}
-    stats = {"rows": 0, "with_period": 0, "matched": 0}
+    stats = {"rows": 0}
     for l in read_text(config.PRAVEC_TXT, errors="replace").split("\n")[1:]:
         if not l.strip() or l[:1].isspace():
             continue
@@ -198,12 +198,10 @@ def load_pravec(sbdb):
         ident, per, u = m.group(1).strip(), fl(m.group(2)), m.group(6)
         if not per or per <= 0 or not u.isdigit():
             continue
-        stats["with_period"] += 1
         mm = re.match(r"^\((\d+)\)\s*(.*)$", ident)
         pdes = sbdb.resolve(mm.group(1), mm.group(2)) if mm else sbdb.resolve(ident)
         if not pdes:
             continue
-        stats["matched"] += 1
         if pdes not in out or int(u) >= out[pdes][1]:
             out[pdes] = (per, int(u))
     return out, stats
@@ -269,7 +267,6 @@ class Report:
         if echo:
             sys.stdout.write(text)
         if write:
-            os.makedirs(DERIVATION, exist_ok=True)
             with open(os.path.join(DERIVATION, self.name + ".txt"), "w") as fh:
                 fh.write(text)
         return text

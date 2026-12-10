@@ -8,27 +8,15 @@ Run: uv run python -m unittest tests.test_value
                  200,000 draws and seed, and within the stated tolerance at 20,000 draws
   record         the block a record carries, and that no mean, median or middle quantile is in it
 """
-from __future__ import annotations
-
-import importlib.util
 import math
-import os
 import unittest
 
-from longshot import config, draws, method, model, value
+from longshot import draws, method, model, value
+from tests.fixtures import all_keys, load_tool
 from tests.test_model import diameter, fact, make, period
 
 M = method.load()
 V = M.value
-
-
-def load_tool(name):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(str(config.ROOT), "tools", name + ".py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 REF = load_tool("value_examples")
 FORBIDDEN = ("mean", "median", "expected", "q50", "average")
 
@@ -42,16 +30,6 @@ def numbers(x, path=""):
         yield path, x
     elif isinstance(x, (int, float)):
         yield path, x
-
-
-def keys(x):
-    if isinstance(x, dict):
-        for k, v in x.items():
-            yield k
-            yield from keys(v)
-    elif isinstance(x, list):
-        for v in x:
-            yield from keys(v)
 
 
 class SingleDraws(unittest.TestCase):
@@ -122,10 +100,6 @@ class AgainstTheReference(unittest.TestCase):
             self.assertEqual(value.statement_pairs(M, got, measured, label),
                              REF.statement_pairs(ref_method, want, measured, label))
 
-    def test_a_dict_or_a_method_gives_the_same(self):
-        rows = REF.reference_draws(V, 1, 2000)
-        self.assertEqual(value.summarise(V, rows, False, "s"), value.summarise(M, rows, False, "s"))
-
     def test_formatting_matches_the_reference(self):
         for x in (0.0004, 0.115, 0.262, 0.95, 1.0, 2.8, 20.1, 91.5, 186.0, 999.0, 1402.3, 3750.8, 221999.0, 2.5e7):
             for up in (True, False):
@@ -169,7 +143,7 @@ class WorkedExamples(unittest.TestCase):
         ex = REF.EXAMPLES[example["id"]]
         rows = REF.reference_draws(V, example["id"], n)
         got = value.summarise(M, rows, ex["size_measured"], seed)
-        return got, value.statements(M, got, ex["size_measured"], ex.get("class_label"))
+        return got, [t for _, t in value.statement_pairs(M, got, ex["size_measured"], ex.get("class_label"))]
 
     def test_exact_at_the_draws_and_seed_the_file_was_written_with(self):
         self.assertEqual(len(V["example"]), 3)
@@ -221,7 +195,7 @@ class RecordBlock(unittest.TestCase):
         self.assertEqual(set(v["metal"]["kg"]), {"q05", "q25", "q75", "q95"})
         self.assertEqual(set(v["water"]["tonnes"]), {"q05", "q95"})
         self.assertEqual(set(v["iron_rich"]["usd"]), {"q05", "q95"})
-        for k in keys(v):
+        for k in all_keys(v):
             self.assertFalse(any(word in k.lower() for word in FORBIDDEN), k)
         self.assertEqual(v["basis"], V["exports"]["basis"]["text"])
         self.assertEqual(len(v["statements"]), len(v["statement_ids"]))
@@ -313,7 +287,7 @@ class RecordBlock(unittest.TestCase):
         self.assertEqual(a, b)
 
     def test_the_table_says_what_the_statements_say(self):
-        """value.table replaces the mockup's hand-typed rows: each figure is one a statement prints."""
+        """value.table: each figure is one a statement prints."""
         for r in (make("t1", h=24.19), make("t2", h=19.1, size=[diameter(340.0, 300.0, 380.0)],
                                               surface=[fact("class", "Sq", "ssodnet", quality="Bus-DeMeo Spec VISNIR")]),
                   make("t3", h=26.2, surface=[fact("class", "C", "ssodnet", quality="Bus Spec VIS")])):
@@ -337,7 +311,7 @@ class RecordBlock(unittest.TestCase):
             self.assertEqual(t["metal"]["rows"][0]["of100"],
                              value.cell_count(v["metal"]["p_nothing_lo"], v["metal"]["p_nothing_hi"]))
             self.assertIn("As of 2026-11-21, we found nobody buying water in orbit.", t["notes"])
-            for k in keys(t):
+            for k in all_keys(t):
                 self.assertFalse(any(word in k.lower() for word in FORBIDDEN), k)
         # the cells follow the bands: 37 to 43 hold nothing, 1 to 6 iron-rich -> 37, 6, 51, 5, 1
         ex = {"metal": {"p_nothing_lo": 0.3665, "p_nothing_hi": 0.427}, "iron_rich": {"p_lo": 0.01, "p_hi": 0.06},
@@ -393,7 +367,7 @@ class RecordBlock(unittest.TestCase):
 
     def test_stage_function(self):
         records = [make("s1", h=23.0), make("s2", h=None)]
-        self.assertIs(value.apply(records, M), records)
+        model.run(records, M)
         self.assertEqual(records[0].value, value.block("s1", draws.for_record(make("s1", h=23.0), M), M))
         self.assertEqual(records[1].value, {})
 

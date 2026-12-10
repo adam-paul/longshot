@@ -8,7 +8,7 @@ Proposals until Adam freezes them. After that no number changes; a change is a n
 - Script outputs: `method/v0_1/derivation/*.txt`.
 - Data date: 2026-11-24 for JPL's two lists. Spitzer table as downloaded 2026-11-21; lightcurve database release 2023-10-01; Pravec's table fetched 2026-11-24; class labels built 2026-11-21.
 - Tables below are written from the TOML files by `tools/method_doc_tables.py`. `tests/test_method_constants.py` fails if a file, a script and this document disagree.
-- Checked 2026-11-25 with `tools/method_check.py`, which recomputes the constants with no code shared with the scripts below. What that check changed is listed in `docs/method-value.md` section 12.
+- Checked 2026-11-25 with `tools/method_check.py`, which recomputes the constants with no code shared with the scripts below.
 
 ```
 uv run python -I tools/method_reflectivity.py     # reflectivity, H uncertainty
@@ -230,7 +230,6 @@ Whole-body capture (of a small body):
 - A measured size that implies a reflectivity under 0.005 or over 1, for every H within two sigma of its error, does not decide a gate. 2010 NU71's 1.126 km at H 22.7, from a main-belt table, implies 0.0012; the next lowest among the list members with a size in use is 0.020. No size in use is over the ceiling: Kamoʻoalewa's 18 m implies 1.03 at JPL's H and 0.53 two sigma fainter.
 - A Spitzer fit counts only at a signal-to-noise of 5 or more in its 4.5 micron band, and never with a fitted reflectivity over 1. Under that bar it stays on file, not used. Six list members had carried a used size with a fitted reflectivity of 1.07 to 1.40, each at signal-to-noise 0.9 to 3.3.
 - Mass, capture: no list member but the three sampled asteroids has a measured mass. The gate passes when a measured size, two sigma up, at 7,500 kg/m³ is under the ceiling, fails when it is over at 900 kg/m³ two sigma down, and is otherwise untested. A bulk density on file (15 list members; 12 from a model of the push, not a measured mass) replaces the class range in the draws and so narrows the chance. It does not decide the gate.
-- When a source for a gate was not checked, the gate's text says not checked, never not measured.
 - Not gated: delta-v (a filter the visitor sets), class, tumbling, and spin for capture. The Keck design allowed up to one turn a minute; the priors have no figure for periods that short.
 
 Presets against the targets companies have named. Surface work:
@@ -277,7 +276,6 @@ gain = H₂(p) − q × H₂(p / q), with H₂(x) = −x log₂ x − (1 − x) 
 - The gain is 0 when the mission is already pass or fail, when that gate is already decided, or when the mission has no such gate.
 - An object's entry gives the mission type and observation with the largest gain; a tie goes to the lightcurve.
 - The list is ordered by what can be observed: asteroids a telescope can be pointed at first, then those only a survey could recover, then those with no window through 2045; within each by the year the window opens, then by gain. By gain alone it opened with a 2037 window and a survey-only object.
-- When a source for the row the observation would settle was not checked, the entry and the list say so ("Not checked: SsODNet."): the measurement may already exist there.
 
 <!-- table:gain -->
 | p | q | Gain, bits | Case |

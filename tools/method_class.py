@@ -20,7 +20,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from method_lib import (CLASS4, H_BANDS, Report, Sbdb, band_of, class4, config, fl, iter_cards,  # noqa: E402
+from method_lib import (CLASS4, H_BANDS, Report, Sbdb, band_of, class4, fl, iter_cards,  # noqa: E402
                         load_nhats, wilson)
 import method_reflectivity as mr  # noqa: E402
 
@@ -58,9 +58,8 @@ def load_labels():
         for r in csv.DictReader(fh):
             if not r["tax4"]:
                 continue
-            out.append({"pdes": r["pdes"], "a": fl(r["a"]), "h": fl(r["H"]), "nhats": r["nhats"] == "1",
-                        "cls": {"S": "S", "C": "C", "X": "X", "O": "other"}[r["tax4"]],
-                        "spec": r["tax4_spec"] == "1", "src": r["tax4_src"]})
+            out.append({"a": fl(r["a"]), "h": fl(r["H"]), "cls": {"S": "S", "C": "C", "X": "X", "O": "other"}[r["tax4"]],
+                        "spec": r["tax4_spec"] == "1"})
     return out
 
 
@@ -84,7 +83,7 @@ def card_classes(sb, nh):
         g = class4(tx.get("class") or tx.get("complex"))
         pdes = sb.resolve(c.get("number"), c.get("name"), *(c.get("aliases") or []))
         if g and pdes in nh:
-            out.append({"pdes": pdes, "h": sb.h(pdes), "cls": g})
+            out.append({"h": sb.h(pdes), "cls": g})
     return out
 
 

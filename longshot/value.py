@@ -1,7 +1,5 @@
 """What is in the rock, as ranges, the chance of nothing first: method/v0_1/value.toml.
 
-    records = value.apply(records)        # stage 5: fills record.value
-
     record.value = {
       metal:     {p_nothing, p_nothing_lo, p_nothing_hi, kg{q05,q25,q75,q95}, usd{q05,q25,q75,q95}, capped},
       iron_rich: {p_lo, p_hi, kg{q05,q95}, usd{q05,q95}},     kg and usd only with 20 or more draws to rest on
@@ -28,7 +26,6 @@ import math
 import random
 
 from longshot import draws as draws_mod
-from longshot import method as method_mod
 from longshot.method import Method
 from longshot.priors import quantile, sig
 from longshot.types import ObjectRecord
@@ -74,7 +71,6 @@ class _Material:
 
 class _Compiled:
     def __init__(self, v: dict):
-        self.v = v
         self.dark = v["bands"]["dark_below"]
         self.bright = v["bands"]["bright_from"]
         self.factor = list(v["size"]["diameter_factor"])
@@ -108,13 +104,6 @@ class _Compiled:
 @functools.lru_cache(maxsize=4)
 def _compiled_for(m: Method) -> _Compiled:
     return _Compiled(m.value)
-
-
-def _compile(m) -> _Compiled:
-    """m is a Method, or value.toml as a dict (the form tools/value_examples.py uses)."""
-    if isinstance(m, Method):
-        return _compiled_for(m)
-    return _Compiled(m)
 
 
 def _pick(rows, u_kind: float):
@@ -159,7 +148,7 @@ def draw_value(m, cls: str, reflectivity: float, diameter_m: float, density: flo
     Each is {material, mass_t, kg, usd, usd_uncapped, water_t}. A class X draw in the mid band also carries
     iron_kg, iron_usd and iron_usd_uncapped: what it would hold if iron-rich.
     """
-    c = _compile(m)
+    c = _compiled_for(m)
     band = c.band(reflectivity)
     rows = c.rows[(cls, band)]
     out = []
@@ -184,7 +173,7 @@ def summarise(m, draws, size_measured: bool, seed) -> dict:
     draws: (class, reflectivity, diameter_m, density_kg_m3) per draw. seed: for the six uniform numbers each draw
     takes, in U_NAMES order. Returns {metal, iron_rich, water, basis}, unrounded.
     """
-    c = _compile(m)
+    c = _compiled_for(m)
     rng = random.Random(seed)
     rnd = rng.random
     f_lo, f_hi = (1.0, 1.0) if size_measured else (c.factor[LOW], c.factor[HIGH])
@@ -393,7 +382,7 @@ def cell_range(lo: str, hi: str) -> str:
 
 def statement_pairs(m, ex: dict, size_measured: bool, class_label: str | None = None) -> list[tuple[str, str]]:
     """(id, sentence) for each statement of value.toml section 8 that applies, in order."""
-    v = m.value if isinstance(m, Method) else m
+    v = m.value
     st = {s["id"]: s for s in v["statement"]}
     metal, iron, water = ex["metal"], ex["iron_rich"], ex["water"]
     out = []
@@ -449,10 +438,6 @@ def statement_pairs(m, ex: dict, size_measured: bool, class_label: str | None = 
     return out
 
 
-def statements(m, ex: dict, size_measured: bool, class_label: str | None = None) -> list[str]:
-    return [text for _, text in statement_pairs(m, ex, size_measured, class_label)]
-
-
 # --------------------------------------------------------------------------
 # the entry's two price tables (value.toml [table])
 
@@ -498,7 +483,7 @@ def table(m, ex: dict, pairs: list[tuple[str, str]], size_measured: bool) -> dic
     """The price tag as the entry lays it out: for metal and water, the 100 cells and the rows beside them, then
     the notes the rows do not say. Every figure is the statements' own, formatted the same way, with 't' for
     tonnes. No middle figure: the rows are the quartiles and the 5th and 95th, as in the statements."""
-    v = m.value if isinstance(m, Method) else m
+    v = m.value
     words = v["table"]
     said = dict(pairs)
     metal, iron, water = ex["metal"], ex["iron_rich"], ex["water"]
@@ -588,7 +573,7 @@ def block(key: str, d, m: Method, sample: dict | None = None) -> dict:
     if d is None or d.n == 0:
         return {}
     inp = d.inputs
-    size_measured = inp.size_measured
+    size_measured = inp.size is not None
     # seeded as the draws were: by brightness alone when nothing else is known, so equal inputs print equal figures
     ex = summarise(m, d.joint(), size_measured, draws_mod.seed(d.seed_key or key, m, "value"))
     out = {"metal": ex["metal"], "iron_rich": ex["iron_rich"], "water": ex["water"]}
@@ -611,21 +596,6 @@ def block(key: str, d, m: Method, sample: dict | None = None) -> dict:
     return out
 
 
-def _sample_fact(record: ObjectRecord, m: Method) -> dict | None:
-    names = draws_mod._names(record)
-    return next((f for f in m.ladder["fact"] if f.get("kind") == "sample_return"
-                 and names & set(f.get("objects", []))), None)
-
-
-def apply_one(record: ObjectRecord, d, m: Method) -> ObjectRecord:
+def apply_one(record: ObjectRecord, d, m: Method) -> None:
     # A body that no longer exists holds nothing to estimate (ledger.toml [[gone]]).
-    record.value = {} if record.gone else block(record.key, d, m, _sample_fact(record, m))
-    return record
-
-
-def apply(records: list[ObjectRecord], m: Method | None = None) -> list[ObjectRecord]:
-    """Stage 5: what is in it, as ranges."""
-    m = m or method_mod.load()
-    for r in records:
-        apply_one(r, draws_mod.for_record(r, m), m)
-    return records
+    record.value = {} if record.gone else block(record.key, d, m, draws_mod.fact_for(record, m, "sample_return"))
