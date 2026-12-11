@@ -532,5 +532,6 @@ RECORDS = [
     ),
 ]
 
-ASSETS = {"style": "static/style.css", "app": "static/app.js", "field_manifest": "data/field.json",
+ASSETS = {"style": "static/style.css", "app": "static/app.js", "font": "static/fonts/b612-regular.woff2",
+          "field_manifest": "data/field.json",
           "readout": export.readout(RECORDS)}

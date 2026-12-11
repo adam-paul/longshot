@@ -20,7 +20,7 @@ Functions other code may call:
   statement_pairs(...same...) -> list of (id, sentence); the ladder needs the ids
   draw_value(method, cls, reflectivity, diameter_m, density, u, size_measured) -> per-scenario figures
 """
-import math, os, random, sys, tomllib
+import argparse, math, os, random, sys, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 METHOD_PATH = os.path.join(ROOT, "method", "v0_1", "value.toml")
@@ -542,12 +542,18 @@ def emit_toml(m, out, n):
 
 
 def main(argv):
+    parser = argparse.ArgumentParser(prog=os.path.basename(argv[0]), description="The worked examples of the value method.")
+    parser.add_argument("draws", nargs="?", type=int, default=200000, help="draws per example (default 200000)")
+    how = parser.add_mutually_exclusive_group()
+    how.add_argument("--toml", action="store_true", help="print sections 10 and 11 of value.toml")
+    how.add_argument("--write", action="store_true", help="rewrite sections 10 and 11 of value.toml")
+    args = parser.parse_args(argv[1:])
     m = load_method()
     out = sys.stdout.write
-    if "--toml" in argv:
+    if args.toml:
         emit_toml(m, out, 200000)
         return
-    if "--write" in argv:
+    if args.write:
         marker = "# ---------------------------------------------------------------------------\n# 10. Single-draw checks"
         with open(METHOD_PATH) as f:
             text = f.read()
@@ -559,7 +565,7 @@ def main(argv):
             f.write(text[:text.index(marker)] + "".join(parts))
         out(f"wrote sections 10 and 11 of {os.path.relpath(METHOD_PATH, ROOT)}\n")
         return
-    n = int(argv[1]) if len(argv) > 1 else 200000
+    n = args.draws
     out(f"method {m['meta']['method']}, {n:,} draws per example\n")
     hand_arithmetic(m, out)
     for ex_id in sorted(EXAMPLES):

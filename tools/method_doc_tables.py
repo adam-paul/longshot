@@ -6,6 +6,7 @@ It reads only the three TOML files: no data, no network.
 Usage: uv run python -I tools/method_doc_tables.py           rewrite the tables in docs/method.md
        uv run python -I tools/method_doc_tables.py --check   exit 1 if the document's tables are out of date
 """
+import argparse
 import math
 import os
 import re
@@ -161,10 +162,13 @@ def render(text):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Rewrite the tables of docs/method.md from the method files.")
+    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 if the tables are out of date")
+    args = parser.parse_args()
     with open(DOC) as fh:
         text = fh.read()
     out, unused = render(text)
-    if "--check" in sys.argv:
+    if args.check:
         if out != text:
             sys.stderr.write("docs/method.md tables are out of date; run tools/method_doc_tables.py\n")
             sys.exit(1)

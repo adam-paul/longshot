@@ -478,11 +478,12 @@ def amount(lo, hi, unit: str) -> str:
 
 
 def sig2(v) -> str:
-    """An estimate to two significant figures, as the front page prints it (app.js sig2): '0.83', '3.0', '1,200'."""
+    """An estimate to two significant figures, as the front page prints it (app.js sig2): '0.83', '3.0', '1,200'.
+    A tie goes up, as JavaScript's Math.round sends it; Python's round() would send it to the even figure."""
     if not v:
         return "0"
     d = 1 - math.floor(math.log10(abs(v)))
-    r = round(v * 10 ** d) / 10 ** d
+    r = math.floor(v * 10 ** d + 0.5) / 10 ** d
     return f"{r:.{d}f}" if d > 0 else f"{round(r):,}"
 
 
@@ -1679,7 +1680,7 @@ def summary_list(items: list) -> str:
     rows = []
     for name, val, detail, state in items:
         if val is GROUP:
-            rows.append(f'<tr class="grp"><th colspan="4" scope="rowgroup">{name}</th></tr>')
+            rows.append(f'<tr class="grp"><th colspan="4">{name}</th></tr>')
             continue
         tag = state_tag(state, surface=True) if state else ""
         rows.append(f'<tr><th scope="row">{name}</th><td class="v">{val}</td>'
@@ -1759,7 +1760,6 @@ NAV = (
     (routes.METHOD, "Method"),
 )
 ICON = '<link rel="icon" href="data:,">\n'      # no favicon: without this a browser asks for one and gets a 404
-FONT = "static/fonts/b612-regular.woff2"        # site-root relative; style.css names it as fonts/b612-regular.woff2
 
 
 def rel(url: str, depth: int) -> str:
@@ -1774,7 +1774,7 @@ def head(title: str, assets: dict, depth: int, extra: str = "") -> str:
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'<title>{esc(title)}</title>\n{ICON}'
-        f'<link rel="preload" href="{esc(rel(FONT, depth))}" as="font" type="font/woff2" crossorigin>\n'
+        f'<link rel="preload" href="{esc(rel(assets["font"], depth))}" as="font" type="font/woff2" crossorigin>\n'
         f'<link rel="stylesheet" href="{esc(rel(assets["style"], depth))}">\n'
         f'{extra}</head>\n'
     )

@@ -7,6 +7,7 @@ Run once after a table is fetched and looked at; never by the build.
 Usage: uv run python -I tools/checksum_tables.py           write the checksums
        uv run python -I tools/checksum_tables.py --check   exit 1 if a table has none or does not match
 """
+import argparse
 import hashlib
 import os
 import sys
@@ -21,7 +22,9 @@ TABLES = (config.PRAVEC_TXT, config.LCDB_DIR / "x" / "lc_summary_pub.txt")
 
 
 def main(argv):
-    check = "--check" in argv
+    parser = argparse.ArgumentParser(description="Write a checksum beside each fixed-width text table the ledger reads.")
+    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 if a table has no checksum or does not match")
+    check = parser.parse_args(argv).check
     bad = 0
     for path in TABLES:
         side = path.with_name(path.name + ".sha256")

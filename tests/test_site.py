@@ -156,12 +156,22 @@ class SiteTest(unittest.TestCase):
     # ---- the set of pages
 
     def test_pages(self):
-        want = {"index.html", "observe.html", "method.html"}     # the record is on ice
+        want = {"index.html", "observe.html", "method.html", "404.html"}     # the record is on ice
         want |= {f"a/{r.key}.html" for r in sample.RECORDS}
         self.assertEqual(set(self.pages), want)
         fonts = sorted(p.relative_to(self.out).as_posix() for p in self.written if p.suffix != ".html")
         self.assertEqual(fonts, ["static/fonts/OFL.txt", "static/fonts/b612-regular.woff2"])
         self.assertEqual(len(self.written), len(want) + 2)
+
+    def test_the_not_found_page_is_the_header_and_two_words(self):
+        tree = self.trees["404.html"]
+        (main,) = tree.root.find("main")
+        self.assertEqual(main.text().strip(), "Not found")
+        self.assertEqual(len(tree.root.find("header", cls="site")), 1)
+        (style,) = tree.root.find("link", rel="stylesheet")
+        self.assertEqual(style.attrs["href"], "/" + sample.ASSETS["style"])
+        for a in tree.root.find("a"):
+            self.assertTrue(a.attrs["href"].startswith("/"), a.attrs["href"])
 
     def test_the_font_is_one_file_with_its_licence(self):
         font = self.out / "static/fonts/b612-regular.woff2"
@@ -172,8 +182,9 @@ class SiteTest(unittest.TestCase):
         # every page asks for it early, beside the stylesheet that names it
         for name, tree in self.trees.items():
             (pre,) = tree.root.find("link", rel="preload", **{"as": "font"})
-            depth = name.count("/")
-            self.assertEqual(pre.attrs["href"], "../" * depth + "static/fonts/b612-regular.woff2", name)
+            # the not-found page answers at any depth, so it names its files from the site root
+            prefix = "/" if name == "404.html" else "../" * name.count("/")
+            self.assertEqual(pre.attrs["href"], prefix + "static/fonts/b612-regular.woff2", name)
             self.assertEqual((pre.attrs["type"], "crossorigin" in pre.attrs), ("font/woff2", True), name)
 
     def test_well_formed(self):
@@ -881,7 +892,7 @@ class SiteTest(unittest.TestCase):
     def test_a_reflectivity_implied_by_a_measured_size_says_so(self):
         # G: the size is measured, so the reflectivity drawn for it follows from that size and H.
         line = self.rows("s0000007")["surface"].find("tr", cls="pr")[0]
-        self.assertEqual(line.find("td", cls="v")[0].text(), "0.30–1.4")
+        self.assertEqual(line.find("td", cls="v")[0].text(), "0.30–1.5")     # 1.45: a tie goes up
         self.assertEqual(line.find("td", cls="r")[0].text(), "90% interval, from its diameter and H")
         self.assertIn("above 1 is unphysical", line.find("td", cls="q")[0].text())
         # the population's reflectivity carries no such flag
@@ -1335,6 +1346,16 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(t.num(None), "")
         self.assertEqual(t.num(float("nan")), "")
         self.assertEqual(t.num(True), "")
+
+    def test_sig2_sends_a_tie_up_as_the_front_page_does(self):
+        """app.js sig2 uses Math.round, which sends a half up; round() would print 66, 10, 120 and 1,200."""
+        for value, text in ((66.5, "67"), (10.5, "11"), (125, "130"), (1250, "1,300"), (1.55, "1.6"), (0.125, "0.13"),
+                            (14.2, "14"), (0.83, "0.83"), (3.04, "3.0")):
+            self.assertEqual(t.sig2(value), text)
+        app = (Path(t.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+        # the same number on both sides: the field file's 32-bit floats are put back to the pipeline's four figures
+        self.assertIn("  v = +v.toPrecision(4);\n  const d = 1 - Math.floor(Math.log10(Math.abs(v))), "
+                      "r = Math.round(v * 10 ** d) / 10 ** d;", app)
 
     def test_pct_never_rounds_to_certainty(self):
         self.assertEqual(t.pct(0.004), "<1%")

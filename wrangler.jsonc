@@ -15,6 +15,8 @@
     "directory": "./dist",
     // Clean URLs (longshot/site/routes.py): /x is served from x.html, and /x.html and /index.html redirect
     // to /x and /. dist/_redirects, which the build writes with dist/_headers, holds the addresses that moved.
-    "html_handling": "auto-trailing-slash"
+    "html_handling": "auto-trailing-slash",
+    // An address that names nothing gets dist/404.html with status 404, not an empty reply.
+    "not_found_handling": "404-page"
   }
 }

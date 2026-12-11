@@ -183,7 +183,7 @@ class BuildCase(unittest.TestCase):
         self.assertEqual(len(names), len(listed))
 
     def test_the_site_is_whole(self):
-        others = ("index.html", "observe.html", "method.html")
+        others = ("index.html", "observe.html", "method.html", "404.html")
         for name in others:
             self.assertTrue((self.dist / name).is_file(), name)
         self.assertEqual(self.report["pages"], len(self.pages))
@@ -204,10 +204,15 @@ class BuildCase(unittest.TestCase):
     def test_static_files_carry_their_hash_and_the_app_finds_the_field_script(self):
         static = sorted(p.name for p in (self.dist / "static").iterdir() if p.is_file())
         self.assertEqual(len(static), 3, static)
-        # the one font, not hashed, with its licence beside it: style.css names it as fonts/b612-regular.woff2
-        self.assertEqual(sorted(p.name for p in (self.dist / "static" / "fonts").iterdir()), ["OFL.txt", "b612-regular.woff2"])
-        self.assertEqual((self.dist / "static" / "fonts" / "b612-regular.woff2").read_bytes(),
-                         (STATIC / "fonts" / "b612-regular.woff2").read_bytes())
+        # the one font, under its hash like the rest, with its licence beside it; the stylesheet and each page name it
+        source = (STATIC / "fonts" / "b612-regular.woff2").read_bytes()
+        font = f"b612-regular.{hashlib.sha256(source).hexdigest()[:12]}.woff2"
+        self.assertEqual(sorted(p.name for p in (self.dist / "static" / "fonts").iterdir()), ["OFL.txt", font])
+        self.assertEqual((self.dist / "static" / "fonts" / font).read_bytes(), source)
+        style = next(n for n in static if n.startswith("style."))
+        self.assertIn(f"url(fonts/{font})", (self.dist / "static" / style).read_text(encoding="utf-8"))
+        self.assertIn(f'<link rel="preload" href="static/fonts/{font}" as="font"', (self.dist / "index.html").read_text(encoding="utf-8"))
+        self.assertIn(f"/static/fonts/{font}\n  Cache-Control: {cli.IMMUTABLE}", (self.dist / "_headers").read_text(encoding="utf-8"))
         for name in static:
             stem, digest, _ = name.split(".")
             self.assertEqual(digest, hashlib.sha256((self.dist / "static" / name).read_bytes()).hexdigest()[:12], name)
@@ -461,10 +466,16 @@ class StaticCase(unittest.TestCase):
     def test_hashed_names_and_the_rewritten_import(self):
         with tempfile.TemporaryDirectory() as d:
             assets = cli.write_static(Path(d))
-            self.assertEqual(set(assets), {"style", "app", "field"})
+            self.assertEqual(set(assets), {"style", "app", "field", "font"})
+            font = assets.pop("font")                 # named here, written by the site generator
+            self.assertEqual(font, "static/fonts/b612-regular." + hashlib.sha256(
+                (STATIC / "fonts" / "b612-regular.woff2").read_bytes()).hexdigest()[:12] + ".woff2")
+            style = (Path(d) / assets["style"]).read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"url\((fonts/[^)]*)\)", style), [font.removeprefix("static/")])
             for url in assets.values():
                 self.assertRegex(url, r"^static/[a-z]+\.[0-9a-f]{12}\.(css|js)$")
                 self.assertTrue((Path(d) / url).is_file())
+            assets["font"] = font
             app = (Path(d) / assets["app"]).read_text(encoding="utf-8")
             self.assertIn(f"from './{assets['field'].removeprefix('static/')}';", app)
             self.assertNotIn("'./field.js'", app)
@@ -477,7 +488,9 @@ class StaticCase(unittest.TestCase):
         forever = "public, max-age=31536000, immutable"
         self.assertEqual(cli.cache_control("/static/app.0123456789ab.js"), forever)
         self.assertEqual(cli.cache_control("/data/field.0123456789ab.bin"), forever)
-        for path in ("/data/field.json", "/index.html", "/", "/a/abc123.html", "/list/observe.html?x=1", "/static/app.js"):
+        self.assertEqual(cli.cache_control("/static/fonts/b612-regular.0123456789ab.woff2"), forever)
+        for path in ("/data/field.json", "/index.html", "/", "/a/abc123.html", "/list/observe.html?x=1", "/static/app.js",
+                     "/static/fonts/b612-regular.woff2", "/static/fonts/OFL.txt"):
             self.assertEqual(cli.cache_control(path), "no-cache", path)
 
     def test_the_hosts_rules_follow_the_same_cache_rule(self):

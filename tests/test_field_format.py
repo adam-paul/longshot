@@ -1,4 +1,5 @@
 """The field file: the synthetic writer, a pure-Python reader and docs/mvp.md section 5 agree."""
+import gzip
 import hashlib
 import json
 import re
@@ -76,7 +77,7 @@ class FieldFormat(unittest.TestCase):
 
     def test_reader_matches_raw_bytes(self):
         """The reader against the format read by hand: little-endian, n values, at the listed offset."""
-        blob = (self.dir / "data" / self.manifest["file"]).read_bytes()
+        blob = gzip.decompress((self.dir / "data" / self.manifest["file"]).read_bytes())
         cols = {name: values for name, _, values in self.columns}
         at = {c["name"]: c["offset"] for c in self.manifest["columns"]}
         self.assertEqual(blob[at["state"] + 7], cols["state"][7])
@@ -84,7 +85,7 @@ class FieldFormat(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<f", blob, at["dv"] + 4 * 250)[0], f32(cols["dv"][250]))
 
     def test_offsets_and_sizes_fit_n(self):
-        n, blob_len = self.manifest["n"], (self.dir / "data" / self.manifest["file"]).stat().st_size
+        n, blob_len = self.manifest["n"], len(gzip.decompress((self.dir / "data" / self.manifest["file"]).read_bytes()))
         end = 0
         for c in self.manifest["columns"]:
             self.assertGreaterEqual(c["offset"], end, c["name"])           # in order, no overlap

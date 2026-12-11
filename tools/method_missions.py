@@ -13,6 +13,7 @@ The research snapshot of SsODNet cards is used alone, so the result does not mov
 Usage: uv run python -I tools/method_missions.py           print and write method/v0_1/derivation/missions.txt
        uv run python -I tools/method_missions.py --check   exit 1 if missions.toml records a different result
 """
+import argparse
 import dataclasses
 import math
 import os
@@ -193,4 +194,8 @@ def problems(out):
 
 
 if __name__ == "__main__":
-    main(check="--check" in sys.argv, echo="--check" not in sys.argv)
+    parser = argparse.ArgumentParser(description="Write method/v0_1/derivation/missions.txt from the pipeline.")
+    parser.add_argument("--check", action="store_true",
+                        help="write and print nothing; exit 1 if missions.toml records what the pipeline does not give")
+    args = parser.parse_args()
+    main(check=args.check, echo=not args.check)

@@ -24,6 +24,7 @@ Usage: uv run python -I tools/method_check.py            print every check; exit
 
 No network, no clock. Standard library only. Random draws are seeded from fixed strings.
 """
+import argparse
 import csv
 import json
 import math
@@ -836,6 +837,9 @@ def check_agreement(c, m):
 
 
 def main(argv, out=None):
+    parser = argparse.ArgumentParser(prog=os.path.basename(argv[0]), description="Check the method files.")
+    parser.add_argument("--quick", action="store_true", help="20,000 draws for the value examples, not the full count")
+    args = parser.parse_args(argv[1:])
     c = Checks(out or sys.stdout.write)
     m = load_all()
     check_shape(c, m)
@@ -844,7 +848,7 @@ def main(argv, out=None):
     check_joint(c, m)
     check_missions(c, m)
     check_observe(c, m)
-    check_value(c, m, 20000 if "--quick" in argv else m["value"]["example"][0]["draws"])
+    check_value(c, m, 20000 if args.quick else m["value"]["example"][0]["draws"])
     check_no_central(c, m)
     check_ladder(c, m)
     check_agreement(c, m)
