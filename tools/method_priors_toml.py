@@ -7,6 +7,7 @@ Usage: uv run python -I tools/method_priors_toml.py          write the file
 Run by hand when the method changes, never by the build. Once Adam freezes method 0.1 this file is not
 regenerated: a change is a new method version.
 """
+import argparse
 import os
 import sys
 import tomllib
@@ -314,8 +315,11 @@ def build():
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Write method/v0_1/priors.toml from the derivation scripts.")
+    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 if the file on disk differs")
+    args = parser.parse_args()
     text = build()
-    if "--check" in sys.argv:
+    if args.check:
         on_disk = ""
         if os.path.exists(OUT):
             with open(OUT) as fh:

@@ -28,9 +28,13 @@ from longshot.site import routes
 
 STATIC = Path(__file__).resolve().parent / "site" / "static"
 FIELD_IMPORT = "'./field.js'"           # the one import in app.js; rewritten to the hashed name
+FONT_URL = "fonts/b612-regular.woff2"   # the one font in style.css; rewritten to the hashed name
 # What a build owns under dist/: anything else found in these places is removed.
 OWNED_DIRS = ("a", "list", "data", "static")   # list/: Observe next until 2026-11-30, kept so a build clears it
 OWNED_TOP = "*.html"
+# File types the host compresses on the way out (Cloudflare compresses by content type; checked on the live
+# site 2026-12-10: .json compressed, .bin and .woff2 not).
+HOST_COMPRESSES = (".html", ".css", ".js", ".json", ".svg")
 
 
 class BuildError(Exception):
@@ -44,12 +48,17 @@ def _hashed(stem: str, suffix: str, data: bytes) -> str:
 def write_static(dist_dir: Path) -> dict:
     """Copy style.css, field.js and app.js under names that carry a hash of their bytes.
 
-    Returns {"style", "app", "field": site-root-relative URLs}. app.js imports
-    field.js by name, so that name is rewritten before app.js is hashed.
+    Returns {"style", "app", "field", "font": site-root-relative URLs}. app.js imports field.js by name, and
+    style.css names the font, so each name is rewritten before the file that holds it is hashed. The font
+    itself is written by the site generator, under the name given here.
     """
     out = dist_dir / "static"
     out.mkdir(parents=True, exist_ok=True)
-    style = (STATIC / "style.css").read_bytes()
+    style = (STATIC / "style.css").read_text(encoding="utf-8")
+    if style.count(FONT_URL) != 1:
+        raise BuildError(f"style.css must name {FONT_URL} exactly once; found {style.count(FONT_URL)}")
+    font_name = _hashed("b612-regular", ".woff2", (STATIC / FONT_URL).read_bytes())
+    style = style.replace(FONT_URL, f"fonts/{font_name}").encode("utf-8")
     field = (STATIC / "field.js").read_bytes()
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     if app.count(FIELD_IMPORT) != 1:
@@ -59,7 +68,7 @@ def write_static(dist_dir: Path) -> dict:
     names = {"style": _hashed("style", ".css", style), "field": field_name, "app": _hashed("app", ".js", app_bytes)}
     for key, data in (("style", style), ("field", field), ("app", app_bytes)):
         (out / names[key]).write_bytes(data)
-    return {key: f"static/{name}" for key, name in names.items()}
+    return {**{key: f"static/{name}" for key, name in names.items()}, "font": f"static/fonts/{font_name}"}
 
 
 MARKER = "data/field.json"              # every build writes it; its presence says "a site this tool built"
@@ -99,14 +108,17 @@ def prune(dist_dir: Path, keep: set[Path]) -> int:
 
 
 def first_screen(dist_dir: Path, assets: dict, manifest: dict) -> list[tuple[str, int, int]]:
-    """(path, bytes, gzipped bytes) for each file the front page fetches before the field is drawn."""
+    """(path, bytes, bytes as sent) for each file the front page fetches before the field is drawn. The host
+    compresses by content type: text is counted gzipped; the font, and the field file the build has already
+    gzipped (export.py), at their size on disk."""
     from longshot.site import templates
-    paths = ["index.html", assets["style"], templates.FONT, assets["app"], assets["field"],
+    paths = ["index.html", assets["style"], assets["font"], assets["app"], assets["field"],
              assets["field_manifest"], f"data/{manifest['file']}", f"data/{manifest['keys_file']}"]
     out = []
     for rel in paths:
         data = (dist_dir / rel).read_bytes()
-        out.append((rel, len(data), len(gzip.compress(data, 6, mtime=0))))
+        sent = len(gzip.compress(data, 6, mtime=0)) if Path(rel).suffix in HOST_COMPRESSES else len(data)
+        out.append((rel, len(data), sent))
     return out
 
 
@@ -193,7 +205,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
     say(f"field      {f['n']:,} rocks ({f['not_placed']:,} with no size left out, {f['with_period']:,} turn), "
         f"{f['bytes']:,} bytes; keys {f['keys_bytes']:,} bytes")
     s = report["first_screen"]
-    say(f"first screen  {s['bytes']:,} bytes in {len(screen)} files ({s['gzip']:,} gzipped)")
+    say(f"first screen  {s['bytes']:,} bytes in {len(screen)} files ({s['gzip']:,} as sent, text gzipped)")
     for rel, size, packed in screen:
         say(f"           {size:>9,} {packed:>9,}  {rel}")
     say(f"written    {build_dir}, {dist_dir}")
@@ -205,7 +217,7 @@ def build(build_dir: Path | None = None, dist_dir: Path | None = None, out=None)
 def cache_control(path: str) -> str:
     """Files with a hash in their name never change; everything else is checked again each time."""
     name = path.split("?")[0].rsplit("/", 1)[-1]
-    hashed = path.startswith(("/static/", "/data/")) and re.fullmatch(r"[a-z]+\.[0-9a-f]{12}\.[a-z]+", name)
+    hashed = path.startswith(("/static/", "/data/")) and re.fullmatch(r"[a-z0-9-]+\.[0-9a-f]{12}\.[a-z0-9]+", name)
     return IMMUTABLE if hashed else "no-cache"
 
 

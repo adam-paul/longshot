@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import gzip
 import hashlib
 import json
 import math
@@ -36,7 +37,7 @@ USED = ("dv", "size_q50", "size_q05", "size_q95", "period_s", "state", "named", 
 def read_by_hand(data_dir: Path):
     """A reader that shares nothing with export.py: little-endian, n values per column, at the listed offset."""
     manifest = json.loads((data_dir / "field.json").read_text(encoding="utf-8"))
-    blob = (data_dir / manifest["file"]).read_bytes()
+    blob = gzip.decompress((data_dir / manifest["file"]).read_bytes())
     cols = {}
     for c in manifest["columns"]:
         fmt = "<" + CODES[c["type"]]
@@ -188,7 +189,9 @@ class Export(unittest.TestCase):
         self.assertEqual(self.manifest["unplaced"], [["z9", "2099 Z9", None, None, 5.0]])
 
     def test_file_names_carry_the_hash_of_their_bytes(self):
-        self.assertEqual(self.manifest["file"], f"field.{hashlib.sha256(self.blob).hexdigest()[:12]}.bin")
+        packed = (self.data / self.manifest["file"]).read_bytes()               # as written: the columns, gzipped
+        self.assertEqual(self.manifest["file"], f"field.{hashlib.sha256(packed).hexdigest()[:12]}.bin")
+        self.assertEqual(gzip.decompress(packed), self.blob)
         keys_bytes = (self.data / self.manifest["keys_file"]).read_bytes()
         self.assertEqual(self.manifest["keys_file"], f"keys.{hashlib.sha256(keys_bytes).hexdigest()[:12]}.json")
 

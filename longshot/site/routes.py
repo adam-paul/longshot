@@ -5,8 +5,9 @@ extension: /, /observe, /method, /a/<key>. One URL per page; every other spellin
 
 The host does this itself (wrangler.jsonc, html_handling "auto-trailing-slash"): it serves /x from x.html and
 redirects /x.html and /index.html to the clean URL. MOVED, the addresses that no longer name a file, goes to
-it in dist/_redirects. `longshot serve` and the browser check answer the same way through CleanHandler, so a
-link that works locally works live.
+it in dist/_redirects. An address that names nothing gets 404.html with status 404 (wrangler.jsonc,
+not_found_handling "404-page"). `longshot serve` and the browser check answer the same way through
+CleanHandler, so a link that works locally works live.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from pathlib import Path
 FIELD = "/"
 OBSERVE = "/observe"
 METHOD = "/method"
+NOT_FOUND = "404.html"      # the file, relative to dist/, that answers an address naming nothing
 
 
 def entry(key: str) -> str:
@@ -71,6 +73,18 @@ class CleanHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return None
         return super().send_head()
+
+    def send_error(self, code, message=None, explain=None):
+        page = Path(self.directory) / NOT_FOUND
+        if code != 404 or not page.is_file():
+            return super().send_error(code, message, explain)
+        body = page.read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def translate_path(self, path):
         local = super().translate_path(path)

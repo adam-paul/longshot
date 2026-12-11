@@ -34,6 +34,7 @@ Same records in, same bytes out: no clock, sorted by key, hashes of the bytes.
 from __future__ import annotations
 
 import dataclasses
+import gzip
 import hashlib
 import json
 import math
@@ -296,7 +297,7 @@ def counts(records: list[ObjectRecord], placed: list[ObjectRecord], columns: dic
 
 
 def write_field(records: list[ObjectRecord], data_dir: Path, m: Method | None = None) -> dict:
-    """Write field.<hash>.bin, keys.<hash>.json and field.json into data_dir; return the manifest."""
+    """Write field.<hash>.bin (gzipped), keys.<hash>.json and field.json into data_dir; return the manifest."""
     m = m or method_mod.load()
     spec = field_columns(m)
     ordered = sorted(records, key=lambda r: r.key)
@@ -313,6 +314,9 @@ def write_field(records: list[ObjectRecord], data_dir: Path, m: Method | None = 
         for name, _ in spec:
             columns[name].append(row[name])
     blob, listing = pack(columns, spec)
+    # The host compresses by content type and a .bin has none it compresses, so the file is gzipped here and
+    # the app unpacks it (DecompressionStream). mtime=0: the same columns give the same bytes and the same name.
+    blob = gzip.compress(blob, 9, mtime=0)
     keys_bytes = json.dumps(keys, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     field_name = f"field.{hashlib.sha256(blob).hexdigest()[:12]}.bin"
     keys_name = f"keys.{hashlib.sha256(keys_bytes).hexdigest()[:12]}.json"

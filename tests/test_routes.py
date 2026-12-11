@@ -55,6 +55,13 @@ class RoutesCase(unittest.TestCase):
     def test_an_unknown_address_is_not_found(self):
         self.assertEqual(self.get("/nope")[0], 404)
         self.assertEqual(self.get("/a/k2")[0], 404)
+        # with a 404.html in the site, that page is the answer, at any depth, as the host gives it
+        (Path(self.tmp.name) / routes.NOT_FOUND).write_text("404.html", encoding="utf-8")
+        try:
+            self.assertEqual(self.get("/a/k2"), (404, None, "404.html"))
+            self.assertEqual(self.get("/nope/deeper/still"), (404, None, "404.html"))
+        finally:
+            (Path(self.tmp.name) / routes.NOT_FOUND).unlink()
 
     def test_the_urls_and_their_files(self):
         self.assertEqual([routes.file_for(u) for u in (routes.FIELD, routes.OBSERVE, routes.METHOD, routes.entry("k1"))],

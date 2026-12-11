@@ -1,4 +1,4 @@
-/* longshot: one stylesheet for every page. Hand-written; no build step. The rules are docs/design.md.
+/* longshot: one stylesheet for every page. Hand-written; the build changes one thing, the font's name to its hashed file. The rules are docs/design.md.
    Two text inks: white, the default, for content (section and property names, values, headings, links); grey for
    what qualifies it (units, state words, details, sources) and for apparatus (control labels, table headers, axes). Five type roles: title, heading, body, label, small. One weight, no hue.
    Mark brightness: full, measured; half, estimated. The glow means measured and nothing else. */

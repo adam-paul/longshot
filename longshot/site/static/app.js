@@ -22,7 +22,7 @@ const S = { view: 'chart', m: '', dv: 0, q: '', a: '', sort: '', dir: 0, page: 0
 // keys: [key, designation, name, number] per rock. near: 1 where a row is under Max Δv and matches the search.
 // full: 1 where it is also not ruled out by the mission chosen; the rest are faint.
 let man, cols, n = 0, N = 0, field = null, keys = null, loose = [], index = null, hay = null, near, full, lost = '';
-let listed = null, opener = null, loading = null, defaults = null, sel = -1, adjusting = '', named = false;
+let listed = null, opener = null, loading = null, defaults = null, sel = -1, typing = false, typed = 0, named = false;
 const cache = new Map();
 
 const own = url => {
@@ -34,8 +34,11 @@ const norm = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 const terms = row => row.slice(1, 4).filter(v => v != null && v !== '').map(v => norm(`${v}`)).join(' ');
 const count = v => v.toLocaleString('en');
 // An estimate to two significant figures (docs/design.md section 6), in metres with a comma separator.
+// The same string as templates.py sig2: the four figures the pipeline wrote are restored first, since the
+// field file holds 32-bit floats (1.55 arrives as 1.5499999), and a tie goes up on both sides.
 const sig2 = v => {
   if (!v) return '0';
+  v = +v.toPrecision(4);
   const d = 1 - Math.floor(Math.log10(Math.abs(v))), r = Math.round(v * 10 ** d) / 10 ** d;
   return d > 0 ? r.toFixed(d) : count(Math.round(r));
 };
@@ -81,7 +84,9 @@ const rowAt = key => index?.get(key) ?? -1;
 async function start() {
   const base = new URL($('meta[name=field-manifest]').content, document.baseURI);
   man = await (await own(base)).json();
-  const buf = await (await own(new URL(man.file, base))).arrayBuffer();
+  // The field file is gzipped by the build (export.py): the host compresses by content type, and not this one.
+  const packed = (await own(new URL(man.file, base))).body.pipeThrough(new DecompressionStream('gzip'));
+  const buf = await new Response(packed).arrayBuffer();
   // The names come after the rocks: asked for first, they would share the line and hold up the first frame.
   const names = () => own(new URL(man.keys_file, base)).then(r => r.json());
   const wait = names().catch(names);                                    // once more before giving up
@@ -173,7 +178,10 @@ function write(replace) {
     if (S.page) p.set('page', S.page + 1);
   }
   const url = location.pathname + (`${p}` && '?' + p) + location.hash;
-  if (url !== location.pathname + location.search + location.hash) history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  if (url === location.pathname + location.search + location.hash) return;
+  // A browser may refuse a call that comes too often (WebKit: over 100 in 10 seconds). The page is right
+  // without it, and the next call writes the whole state again.
+  try { history[replace ? 'replaceState' : 'pushState'](null, '', url); } catch {}
 }
 
 // Everything on the page from S.
@@ -869,21 +877,26 @@ function listen() {
   zoomIn?.addEventListener('click', () => field?.zoom(2));
   zoomReset?.addEventListener('click', () => field?.home());
 
+  // What was typed, into the address: the first write of a run of typing is a new entry in the history, the
+  // rest of the run rewrites it. The run ends when the box is left ('change').
+  const commitTyped = () => { clearTimeout(typed); typed = 0; write(typing); typing = true; };
   form.addEventListener('input', e => {
     const name = e.target.name;
-    // the first step of a slide or of typing is a new entry in the history; the rest of it rewrites that entry
-    const step = () => { write(adjusting === name); adjusting = name; };
-    if (name === 'dv') { S.dv = ceiling(+E.dv.value); showDv(); S.page = 0; filter(); if (S.view === 'table') renderTable(); step(); }
+    // The page follows every step; the address is written when the step is over: a slide when it is let go
+    // ('change', below), typing after a pause. Never once per step.
+    if (name === 'dv') { S.dv = ceiling(+E.dv.value); showDv(); S.page = 0; filter(); if (S.view === 'table') renderTable(); }
     else if (name === 'q') {
       S.q = E.q.value; S.page = 0; filter(); suggest();
       say(S.q.trim() && hay && !matches(S.q).length ? 'No match' : '');
       if (S.view === 'table') renderTable();
-      step();
+      clearTimeout(typed);
+      typed = setTimeout(commitTyped, 300);
     } else if (name === 'm') mission(E.m.value);
     else if (name === 'view') setView(E.view.value);
   });
   form.addEventListener('change', e => {
-    if (e.target.name === adjusting) adjusting = '';
+    if (e.target.name === 'dv') write();                                // one slide, one entry in the history
+    if (e.target.name === 'q') { if (typed) commitTyped(); typing = false; }
     // a name picked from the suggestions opens it
     if (e.target.name === 'q' && S.view === 'chart' && hay && matches(S.q).some(r => nameOf(r) === S.q)) find();
   });

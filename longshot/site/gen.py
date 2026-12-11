@@ -36,7 +36,7 @@ from . import templates as t
 
 
 FONTS = Path(__file__).resolve().parent / "static" / "fonts"
-FONT_FILES = ("b612-regular.woff2", "OFL.txt")       # the one font, and its licence beside it
+FONT_FILE, FONT_LICENCE = "b612-regular.woff2", "OFL.txt"       # the one font, and its licence beside it
 
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -820,13 +820,21 @@ def method_page(recs, sources, assets, data_date, method, tables) -> str:
                   data_date=data_date, method=method, current=routes.METHOD)
 
 
+def not_found_page(assets, data_date, method) -> str:
+    """The page for an address that names nothing. The host serves this one file for a missing address at any
+    depth, so its stylesheet and font are named from the site root."""
+    rooted = {**assets, "style": "/" + assets["style"], "font": "/" + assets["font"]}
+    return t.page(title=f"Not found | {t.SITE}", body='<main class="page"><div class="lhead"><h1>Not found</h1></div></main>',
+                  kind="notfound", depth=0, assets=rooted, data_date=data_date, method=method)
+
+
 # ---------------------------------------------------------------- entry point
 
 def write_site(records, sources, out_dir, assets) -> list[Path]:
     """Write every page under out_dir, and the font, and return the paths, in a fixed order."""
     recs = [_plain(r) for r in records]
     srcs = {sid: _plain(s) for sid, s in dict(sources).items()}
-    for name in ("style", "app", "field_manifest", "readout"):
+    for name in ("style", "app", "font", "field_manifest", "readout"):
         if name not in assets:
             raise ValueError(f"assets is missing {name!r}")
     if not recs:
@@ -854,6 +862,7 @@ def write_site(records, sources, out_dir, assets) -> list[Path]:
     pages += [
         (routes.file_for(routes.OBSERVE), observe_page(recs, srcs, assets, data_date, method, observations, tables)),
         (routes.file_for(routes.METHOD), method_page(recs, srcs, assets, data_date, method, tables)),
+        (routes.NOT_FOUND, not_found_page(assets, data_date, method)),
     ]
     written = []
     for name, text in pages:
@@ -861,9 +870,9 @@ def write_site(records, sources, out_dir, assets) -> list[Path]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
         written.append(path)
-    for name in FONT_FILES:                     # the stylesheet names it beside itself: static/fonts/
-        path = out / "static" / "fonts" / name
+    font = out / assets["font"]                 # under the name the stylesheet and every page ask for it by
+    for source, path in ((FONT_LICENCE, font.with_name(FONT_LICENCE)), (FONT_FILE, font)):
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(FONTS / name, path)
+        shutil.copyfile(FONTS / source, path)
         written.append(path)
     return written

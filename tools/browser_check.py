@@ -59,6 +59,9 @@ GL_FLAGS = {
     "software": ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 }
 SOFTWARE = ("swiftshader", "llvmpipe", "software")
+# File types the host compresses on the way out (Cloudflare compresses by content type; checked on the live
+# site 2026-12-10: .json compressed, .bin and .woff2 not; as longshot/__main__.py).
+HOST_COMPRESSES = (".html", ".css", ".js", ".json", ".svg")
 
 
 # ---- a static server that remembers what it sent --------------------------------
@@ -367,6 +370,12 @@ ROCK = """(i => { const f = longshot.field, r = f.canvas.getBoundingClientRect()
 SET = """((name, value) => { const f = document.querySelector('#controls'), el = f.elements[name];
   if (el instanceof RadioNodeList || el.type === 'radio') { const r = [...f.querySelectorAll(`[name="${name}"]`)].find(r => r.value === value); r.checked = true; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); return; }
   el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })(%s, %s)"""
+# A slide of 150 steps that is not let go: how many times the address was written, and whether the page followed.
+SLIDE = """(() => { const el = document.querySelector('#controls').elements.dv, was = longshot.state.dv; let calls = 0;
+  const kept = {}; for (const k of ['pushState', 'replaceState']) { kept[k] = history[k]; history[k] = function () { calls++; return kept[k].apply(this, arguments); }; }
+  for (let i = 0; i < 150; i++) { el.value = 4 + (i % 50) / 10; el.dispatchEvent(new Event('input', { bubbles: true })); }
+  Object.assign(history, kept);
+  return [calls, longshot.state.dv !== was, location.search.includes('dv=')]; })()"""
 CENTRE = "(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })(%s)"
 
 
@@ -413,7 +422,8 @@ def run(args):
     report["webgl2"] = facts
     report["first_screen"] = {
         "requests": [{"path": p, "status": s, "bytes": b,
-                      "gzip": len(gzip.compress((site / local(p)).read_bytes(), 6)) if s == 200 else 0}
+                      "gzip": 0 if s != 200 else b if Path(local(p)).suffix not in HOST_COMPRESSES
+                      else len(gzip.compress((site / local(p)).read_bytes(), 6))}
                      for p, s, b in list(sent)],
     }
     report["first_screen"]["bytes"] = sum(r["bytes"] for r in report["first_screen"]["requests"])
@@ -653,6 +663,7 @@ def run(args):
     inks["mission"] = browser.js(INKS)
     said["mission"] = browser.js(WORDS)
     shot("mission")
+    checks["a slide writes the address when it is let go, not at each step"] = browser.js(SLIDE) == [0, True, False]
     browser.js(SET % (q("dv"), q("6")))
     settle()
     shown = browser.js("longshot.field.mask.reduce((a, b) => a + b, 0)")
@@ -1253,7 +1264,7 @@ def main(argv=None):
     print(f"frame, all on   draw to GPU done: median {f['draw_ms_median']} ms, p95 {f['draw_ms_p95']} ms over {f['count']} frames in {f['seconds']} s")
     print(f"                frame to frame: median {f['interval_ms_median']} ms, p95 {f['interval_ms_p95']} ms; back to back {f['burst_ms_per_frame']} ms a frame")
     print(f"frames unasked  {f['idle_frames_per_second_at_home']} a second at home; {f.get('frames_per_second_zoomed_on_fastest', '-')} a second zoomed on the fastest rock")
-    print(f"first screen    {fs['bytes']:,} bytes in {len(fs['requests'])} requests ({fs['gzip']:,} gzipped)")
+    print(f"first screen    {fs['bytes']:,} bytes in {len(fs['requests'])} requests ({fs['gzip']:,} as sent, text gzipped)")
     for r in fs["requests"]:
         print(f"                {r['status']} {r['bytes']:>9,} {r['gzip']:>9,}  {r['path']}")
     print(f"tip             {report.get('tip')}")

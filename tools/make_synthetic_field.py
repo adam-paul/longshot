@@ -17,6 +17,7 @@ asteroids with no brightness on file and so no rock.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import html
 import json
@@ -70,13 +71,14 @@ def pack_field(columns, align=4):
 
 
 def write_field(data_dir, columns, keys, data_date, method, counts=None, align=4, unplaced=None):
-    """Write field.<hash>.bin, keys.<hash>.json and field.json into data_dir; return the manifest.
+    """Write field.<hash>.bin (gzipped), keys.<hash>.json and field.json into data_dir; return the manifest.
 
     unplaced: keys-file rows for the asteroids with no rock.
     """
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     blob, listing = pack_field(columns, align)
+    blob = gzip.compress(blob, 9, mtime=0)                 # as export.py writes it: the app unpacks it
     keys_bytes = json.dumps(keys, ensure_ascii=False, separators=(",", ":")).encode()
     field_name = f"field.{hashlib.sha256(blob).hexdigest()[:12]}.bin"
     keys_name = f"keys.{hashlib.sha256(keys_bytes).hexdigest()[:12]}.json"
@@ -95,7 +97,7 @@ def read_field(manifest_path):
     """The reader: manifest path -> (manifest, {name: [values]}, keys). Raises ValueError on a bad file."""
     manifest_path = Path(manifest_path)
     manifest = json.loads(manifest_path.read_text())
-    blob = (manifest_path.parent / manifest["file"]).read_bytes()
+    blob = gzip.decompress((manifest_path.parent / manifest["file"]).read_bytes())
     n, cols = manifest["n"], {}
     for col in manifest["columns"]:
         code, size = TYPES[col["type"]]
@@ -117,10 +119,10 @@ def check(manifest_path):
     problems = []
     try:
         manifest, cols, keys = read_field(manifest_path)
-    except (OSError, ValueError, KeyError, struct.error) as err:
+    except (OSError, EOFError, ValueError, KeyError, struct.error) as err:
         return [f"cannot read: {err!r}"]
     n = manifest["n"]
-    blob_len = (Path(manifest_path).parent / manifest["file"]).stat().st_size
+    blob_len = len(gzip.decompress((Path(manifest_path).parent / manifest["file"]).read_bytes()))
     for field in ("schema", "data_date", "method", "n", "file", "columns", "keys_file", "counts", "unplaced"):
         if field not in manifest:
             problems.append(f"manifest lacks {field}")
